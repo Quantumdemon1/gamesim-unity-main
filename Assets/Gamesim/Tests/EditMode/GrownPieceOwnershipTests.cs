@@ -9,6 +9,16 @@ namespace Gamesim.Tests.EditMode
 {
     public sealed class GrownPieceOwnershipTests
     {
+        // Edit mode calls no OnDestroy on a component without [ExecuteAlways], so the holder's own
+        // clean-up runs by hand before it goes, as the studio's shutdown tests do.
+        private static void CleanUp(GrownPiece piece)
+        {
+            var method = typeof(GrownPiece).GetMethod("OnDestroy", BindingFlags.Instance | BindingFlags.NonPublic,
+                null, Type.EmptyTypes, null);
+            Assert.That(method, Is.Not.Null, "The holder's zero-argument OnDestroy exists.");
+            method.Invoke(piece, null);
+        }
+
         [Test]
         public void SharedMeshSurvivesRemovingTheHolder()
         {
@@ -20,6 +30,7 @@ namespace Gamesim.Tests.EditMode
                 Assert.That(piece.ItemId, Is.EqualTo("test-frames"));
                 Assert.That(piece.Mesh, Is.SameAs(mesh));
                 Assert.That(piece.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(mesh));
+                CleanUp(piece);
                 GrownPiece.RemoveAll(parent, "frames");
                 Assert.That(piece == null, Is.True);
                 Assert.That(mesh != null, Is.True, "The attached asset must survive its wearer.");
@@ -76,6 +87,7 @@ namespace Gamesim.Tests.EditMode
                 generated = piece.Mesh;
                 Assert.That(generated.vertexCount, Is.EqualTo(3));
                 Assert.That(piece.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(generated));
+                CleanUp(piece);
                 Object.DestroyImmediate(piece.gameObject);
                 Assert.That(generated == null, Is.True, "The piece owns the mesh it built.");
             }

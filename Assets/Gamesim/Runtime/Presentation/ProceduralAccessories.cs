@@ -73,17 +73,28 @@ namespace Gamesim.Presentation
         /// a cap or a beanie is fitted to the head and holds that hair under it (see <see cref="HatShape"/>).
         /// </summary>
         public static int Dress(GameObject body, IEnumerable<string> ids)
+            => DressOnRenderers(body, ids, null);
+
+        /// <summary>Fits against the generator's current renderer set, including separately drawn clothing.</summary>
+        public static int DressOnRenderers(GameObject body, IEnumerable<string> ids, SkinnedMeshRenderer[] wornRenderers)
         {
             Remove(body);
             if (body == null || ids == null) return 0;
-            HeadScan scan = null;
-            int fitted = 0;
+            var items = new List<Item>();
+            bool readNeckline = false;
             foreach (string id in ids)
             {
                 var item = Find(id);
                 if (item == null) continue;
-                scan = scan ?? HeadScan.Read(body);
-                if (scan == null) return fitted;
+                items.Add(item);
+                if (item.Shape == Shape.Chain || item.Shape == Shape.Collar || item.Shape == Shape.Beads) readNeckline = true;
+            }
+            if (items.Count == 0) return 0;
+            var scan = readNeckline ? HeadScan.ReadWithNeckline(body, wornRenderers) : HeadScan.Read(body);
+            if (scan == null) return 0;
+            int fitted = 0;
+            foreach (var item in items)
+            {
                 // Neckwear hangs from the chest, so it is built in the body's axes rather than the
                 // head's: a head turned when the scan was taken would otherwise turn it too.
                 bool neck = item.Slot == "Neckwear" && scan.ChestBone != null;
@@ -120,8 +131,7 @@ namespace Gamesim.Presentation
                 case Shape.Chain:
                 case Shape.Collar:
                 case Shape.Beads:
-                    if (!scan.HasTorso) return null;
-                    Necklace(scan, item, parts);
+                    if (!scan.HasTorso || !scan.HasNeckline || !Necklace(scan, item, parts)) return null;
                     return item.Shape == Shape.Beads
                         ? new[] { Solid(item.Main, .55f, 0f), Solid(item.Second, .55f, 0f) }
                         : new[] { Solid(item.Main, .8f, 1f) };
@@ -313,41 +323,67 @@ namespace Gamesim.Presentation
         {
             var neck = scan.Neck;
             var axis = new Vector3(neck.x, 0f, neck.z);
-            var radius = new float[count];
-            var heights = new float[count];
-            for (int i = 0; i < count; i++)
-            {
-                float degrees = i / (float)count * 360f;
-                float front = (1f + Mathf.Cos(degrees * Mathf.Deg2Rad)) * .5f;
-                heights[i] = neck.y + .012f - drop * front * front;
-                radius[i] = Mathf.Max(.055f, scan.CollarReach(axis, heights[i], degrees, .01f, 8f)) + clearance;
-            }
-            for (int pass = 0; pass < 4; pass++)
-            {
-                var soft = (float[])radius.Clone();
-                for (int i = 0; i < count; i++)
-                    soft[i] = Mathf.Max(radius[i], (radius[(i - 1 + count) % count] + radius[i] * 2f + radius[(i + 1) % count]) * .25f);
-                radius = soft;
-            }
+            // A level cut through sloping shoulders can reach nearly to the sleeve seam. The side
+            // of a necklace rests higher as the garment gets wider. Keep the intended front drop
+            // and take rising sections over the shoulders, scaled to the wearer's frame.
+            float neckRadius = Vector3.Distance(scan.LeftShoulder, scan.RightShoulder) * .19f;
             var loop = new Vector3[count];
+            var supported = new bool[count];
+            int first = -1;
             for (int i = 0; i < count; i++)
             {
                 float a = i / (float)count * Mathf.PI * 2f;
-                loop[i] = new Vector3(axis.x + Mathf.Sin(a) * radius[i], heights[i], axis.z + Mathf.Cos(a) * radius[i]);
+                var bearing = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                float front = (1f + bearing.z) * .5f;
+                float y = neck.y + .012f - drop * front * front;
+                float slope = .9f * Mathf.Abs(bearing.x);
+                var origin = axis + Vector3.up * (y - neckRadius * slope);
+                if (scan.TryNecklineSurface(origin, bearing + Vector3.up * slope, out var contact, out var normal))
+                {
+                    loop[i] = contact + normal * clearance;
+                    supported[i] = true;
+                    if (first < 0) first = i;
+                }
+            }
+            if (first < 0) return null;
+            // Bridge a small opening between measured sections, keeping the arc's bearing and
+            // radius. A gap wider than 45 degrees leaves too little local support for a necklace.
+            int last = first;
+            for (int next = first + 1; next <= first + count; next++)
+            {
+                if (!supported[next % count]) continue;
+                if ((next - last - 1) * 8 > count) return null;
+                var left = loop[last % count] - axis;
+                var right = loop[next % count] - axis;
+                float l = new Vector2(left.x, left.z).magnitude, r = new Vector2(right.x, right.z).magnitude;
+                for (int j = last + 1; j < next; j++)
+                {
+                    float t = (j - last) / (float)(next - last);
+                    float a = (j % count) / (float)count * Mathf.PI * 2f;
+                    float radius = Mathf.Lerp(l, r, t);
+                    loop[j % count] = axis + new Vector3(Mathf.Sin(a) * radius, Mathf.Lerp(left.y, right.y, t), Mathf.Cos(a) * radius);
+                }
+                last = next;
             }
             return loop;
         }
 
-        private static void Necklace(HeadScan scan, Item item, MeshParts parts)
+        private static bool Necklace(HeadScan scan, Item item, MeshParts parts)
         {
+            var loop = item.Shape switch
+            {
+                Shape.Chain => Drape(scan, .055f, .0025f),
+                Shape.Collar => Drape(scan, .03f, .006f, 60),
+                _ => Drape(scan, .065f, .004f, 96),
+            };
+            if (loop == null) return false;
             switch (item.Shape)
             {
                 case Shape.Chain:
-                    parts.Tube(0, Drape(scan, .055f, .0025f), .0012f, 6, closed: true);
+                    parts.Tube(0, loop, .0012f, 6, closed: true);
                     break;
                 case Shape.Collar:
                 {
-                    var loop = Drape(scan, .03f, .006f, 60);
                     parts.Tube(0, loop, .0022f, 6, closed: true);
                     // Graduated beads across the front, largest at the middle.
                     for (int i = 0; i < loop.Length; i++)
@@ -362,12 +398,12 @@ namespace Gamesim.Presentation
                 }
                 case Shape.Beads:
                 {
-                    var loop = Drape(scan, .065f, .004f, 96);
                     for (int i = 0; i < loop.Length; i++)
                         parts.Ellipsoid(i % 3 == 0 ? 1 : 0, loop[i], Vector3.one * .0034f, 5, 8);
                     break;
                 }
             }
+            return true;
         }
 
         /// <summary>A bow at the front of the collar: a knot and two wings flaring from it.</summary>

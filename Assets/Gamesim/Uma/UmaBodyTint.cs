@@ -304,7 +304,7 @@ namespace Gamesim.Uma
             using (StandingPose())
             {
                 if (growing) ProceduralHair.Grow(gameObject, grownHair, hair, skin);
-                if (dressing) ProceduralAccessories.Dress(gameObject, accessories);
+                if (dressing) ProceduralAccessories.DressOnRenderers(gameObject, accessories, avatar.umaData.GetRenderers());
             }
         }
 

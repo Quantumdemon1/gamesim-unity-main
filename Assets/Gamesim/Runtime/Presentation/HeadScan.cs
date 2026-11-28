@@ -48,6 +48,9 @@ namespace Gamesim.Presentation
 
         /// <summary>Everything round the neck and shoulders, any material - skin or the clothes over it - for what drapes there.</summary>
         public Vector3[] Collar;
+        // Drawn skin and clothing in the body's axes, used only when fitting a necklace.
+        private Vector3[] necklineFaces;
+        public bool HasNeckline => necklineFaces != null && necklineFaces.Length > 0;
         public Vector3 Neck, Chest, LeftShoulder, RightShoulder;
         public bool HasTorso;
 
@@ -211,7 +214,34 @@ namespace Gamesim.Presentation
         }
 
         /// <summary>Reads a built body's head. Null when it has no humanoid head, or no readable skinned mesh on it.</summary>
-        public static HeadScan Read(GameObject body)
+        public static HeadScan Read(GameObject body) => ReadBody(body, null);
+
+        public static HeadScan ReadWithNeckline(GameObject body, SkinnedMeshRenderer[] wornRenderers)
+        {
+            if (body == null) return null;
+            if (wornRenderers == null)
+            {
+                wornRenderers = body.GetComponentsInChildren<SkinnedMeshRenderer>();
+                // Generic callers do not supply a generator LOD. Fit one source detail level of
+                // grouped clothing and retain ungrouped renderers, such as a separate jacket.
+                var excluded = new HashSet<Renderer>();
+                foreach (var group in body.GetComponentsInChildren<LODGroup>())
+                {
+                    if (!group.enabled) continue;
+                    var levels = group.GetLODs();
+                    int detail = Array.FindIndex(levels, level => Array.Exists(level.renderers, Drawn));
+                    if (detail < 0) continue;
+                    foreach (var level in levels) excluded.UnionWith(level.renderers);
+                    excluded.ExceptWith(levels[detail].renderers);
+                }
+                if (excluded.Count != 0) wornRenderers = Array.FindAll(wornRenderers, r => !excluded.Contains(r));
+            }
+            // A hidden body can still be fitted with headwear and eyewear, as before. Without
+            // drawn support the necklace waits for the visible body's next refit.
+            return ReadBody(body, wornRenderers);
+        }
+
+        private static HeadScan ReadBody(GameObject body, SkinnedMeshRenderer[] wornRenderers)
         {
             if (body == null) return null;
             var animator = body.GetComponentInChildren<Animator>();
@@ -384,8 +414,100 @@ namespace Gamesim.Presentation
                 scan.Chest = scan.ToFrame(chest.position);
                 scan.LeftShoulder = scan.ToFrame(leftArm.position);
                 scan.RightShoulder = scan.ToFrame(rightArm.position);
+                if (wornRenderers != null)
+                {
+                    var upright = scan.NeckInBodyAxes();
+                    var faces = new List<Vector3>();
+                    // UMA supplies the renderers assembled for this build and LOD, including a
+                    // jacket drawn separately from the head. Detached or superseded LODs are absent.
+                    foreach (var layer in wornRenderers)
+                    {
+                        if (layer == null || !Drawn(layer) || layer.GetComponent<GrownPiece>() != null) continue;
+                        if (layer == renderer) upright.AddNeckline(layer, raw, onHead, faces);
+                        else upright.AddWornLayer(layer, faces);
+                    }
+                    upright.necklineFaces = faces.ToArray();
+                }
             }
             return scan;
+        }
+
+        private static bool Drawn(Renderer layer) =>
+            layer != null && layer.enabled && !layer.forceRenderingOff && layer.gameObject.activeInHierarchy
+            && layer.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+
+        private void AddWornLayer(SkinnedMeshRenderer layer, List<Vector3> faces)
+        {
+            var mesh = layer.sharedMesh;
+            if (mesh == null || !mesh.isReadable) return;
+            var bones = layer.bones;
+            var headBones = Array.ConvertAll(bones, bone => bone != null && (bone == Head || bone.IsChildOf(Head)));
+            var weights = mesh.boneWeights;
+            if (!Array.Exists(bones, bone => bone != null && bone.IsChildOf(Root)) || weights.Length != mesh.vertexCount) return;
+            var onHead = Array.ConvertAll(weights, weight => Share(headBones, weight) >= .6f);
+            if (Array.TrueForAll(onHead, carried => carried)) return;
+            var baked = new Mesh();
+            try
+            {
+                layer.BakeMesh(baked, true);
+                AddNeckline(layer, baked.vertices, onHead, faces);
+            }
+            finally { GrownPiece.Dispose(baked); }
+        }
+
+        private void AddNeckline(SkinnedMeshRenderer layer, Vector3[] points, bool[] onHead, List<Vector3> faces)
+        {
+            var mesh = layer.sharedMesh;
+            var materials = layer.sharedMaterials;
+            var fromMesh = FrameToWorld.inverse * Matrix4x4.TRS(layer.transform.position, layer.transform.rotation, Vector3.one);
+            for (int i = 0; i < points.Length; i++) points[i] = fromMesh.MultiplyPoint3x4(points[i]);
+            var indices = new List<int>();
+            var region = new Bounds(Neck - Vector3.up * .045f, new Vector3(.48f, .25f, .48f));
+            for (int s = 0; s < mesh.subMeshCount && s < materials.Length; s++)
+            {
+                if (materials[s] == null || mesh.GetTopology(s) != MeshTopology.Triangles) continue;
+                mesh.GetTriangles(indices, s);
+                for (int i = 0; i + 2 < indices.Count; i += 3)
+                {
+                    int ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
+                    if (onHead[ia] && onHead[ib] && onHead[ic]) continue;
+                    var a = points[ia]; var b = points[ib]; var c = points[ic];
+                    var bounds = new Bounds(a, Vector3.zero);
+                    bounds.Encapsulate(b); bounds.Encapsulate(c);
+                    if (!region.Intersects(bounds)) continue;
+                    faces.Add(a); faces.Add(b - a); faces.Add(c - a);
+                }
+            }
+        }
+
+        /// <summary>The outer drawn surface on a ray through the neckline, including the garment over skin.</summary>
+        public bool TryNecklineSurface(Vector3 origin, Vector3 ray, out Vector3 point, out Vector3 normal)
+        {
+            point = normal = Vector3.zero;
+            float farthest = 0f;
+            if (necklineFaces == null) return false;
+            for (int i = 0; i < necklineFaces.Length; i += 3)
+            {
+                var a = necklineFaces[i]; var ab = necklineFaces[i + 1]; var ac = necklineFaces[i + 2];
+                var p = Vector3.Cross(ray, ac);
+                float det = Vector3.Dot(ab, p);
+                if (Mathf.Abs(det) < 1e-12f) continue;
+                var from = origin - a;
+                float u = Vector3.Dot(from, p) / det;
+                if (u < 0f || u > 1f) continue;
+                var q = Vector3.Cross(from, ab);
+                float v = Vector3.Dot(ray, q) / det;
+                if (v < 0f || u + v > 1f) continue;
+                float distance = Vector3.Dot(ac, q) / det;
+                if (distance <= farthest || distance > .24f) continue;
+                farthest = distance;
+                normal = Vector3.Cross(ab, ac);
+            }
+            if (farthest <= 0f) return false;
+            point = origin + ray * farthest;
+            normal /= normal.magnitude;
+            if (Vector3.Dot(normal, ray) < 0f) normal = -normal;
+            return true;
         }
 
         /// <summary>

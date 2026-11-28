@@ -938,12 +938,13 @@ namespace Gamesim.Tests.PlayMode
             AppearanceEditing.Wear(start.Appearance, details[1], catalog);
             creator.Show(new SeasonBuilder.Choice(), start, _ => { }, () => { });
             yield return null;
-            // A second outfit, so "every outfit" is more than one.
+            // A second outfit, so "every outfit" is more than one. The pills are pressed on the creator
+            // itself: the house HUD's rail under it has a "Competition" travel row of its own.
             CastButtons("Clothing")[0].onClick.Invoke();
             yield return null;
-            CastButtons("Competition").Single().onClick.Invoke();
+            CastButtons("Competition").Single(button => button.transform.IsChildOf(creator.transform)).onClick.Invoke();
             yield return null;
-            CastButtons("Everyday").Single().onClick.Invoke();
+            CastButtons("Everyday").Single(button => button.transform.IsChildOf(creator.transform)).onClick.Invoke();
             yield return null;
             string[] Worn() => creator.Draft.Appearance.outfits.Select(outfit => outfit.wardrobe.FirstOrDefault(item => item.slot == "Face")?.itemId).ToArray();
             Assert.That(creator.Draft.Appearance.outfits, Has.Count.GreaterThanOrEqualTo(2));
@@ -1038,10 +1039,11 @@ namespace Gamesim.Tests.PlayMode
             CastButtons("Accessories")[0].onClick.Invoke();
             yield return null;
             // A second outfit first: the blank look has only the one, and "this outfit only" held of
-            // an empty set whatever Wear did.
-            CastButtons("Competition").Single().onClick.Invoke();
+            // an empty set whatever Wear did. The pills are pressed on the creator itself: the house HUD's
+            // rail under it has a "Competition" travel row of its own.
+            CastButtons("Competition").Single(button => button.transform.IsChildOf(creator.transform)).onClick.Invoke();
             yield return null;
-            CastButtons("Everyday").Single().onClick.Invoke();
+            CastButtons("Everyday").Single(button => button.transform.IsChildOf(creator.transform)).onClick.Invoke();
             yield return null;
             string Worn(string slot) => AppearanceEditing.Outfit(creator.Draft.Appearance).wardrobe.FirstOrDefault(item => item.slot == slot)?.itemId;
             CharacterOutfit Other() => creator.Draft.Appearance.outfits.Single(outfit => outfit.id == "Competition");

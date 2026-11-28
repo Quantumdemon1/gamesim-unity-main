@@ -848,16 +848,16 @@ namespace Gamesim.Presentation
             var appearance = Catalog.Materialize(draft.Appearance);
             // The row is a place on the body: the slot and, for a code-built piece, its UMA twin.
             var place = WardrobeSlots.Place(slot);
-            // Offered items, plus the picker-hidden ones the draft's own look names or it wears now.
+            // Include ShowInManualPicker opt-ins and picker-hidden items the draft's look names or currently wears.
             var keep = new List<string>(lookItemIds);
             var active = appearance.outfits?.FirstOrDefault(outfit => outfit.id == appearance.activeOutfit);
-            if (active != null) keep.AddRange(active.wardrobe.Where(item => place.Contains(item.slot)).Select(item => item.itemId));
-            var choices = AppearanceEditing.Choices(Catalog, place, appearance.bodyId, keep);
+            if (active != null) keep.AddRange(active.wardrobe.Where(item => place.Contains(AppearanceEditing.SelectionSlot(item, Catalog))).Select(item => item.itemId));
+            var choices = AppearanceEditing.Choices(Catalog, place, appearance.bodyId, keep, manualSelection: true);
             if (choices.Count == 0) return;
             // What the body shows: where a save names both pieces of a place, the UMA item (the body
             // build leaves the code-built twin off). A place of one slot reads its slot as before.
-            var wornHere = AppearanceEditing.Outfit(appearance).wardrobe.Where(item => place.Contains(item.slot)).ToList();
-            var selected = wornHere.FirstOrDefault(item => item.slot == place[place.Length - 1]) ?? wornHere.FirstOrDefault();
+            var wornHere = AppearanceEditing.Outfit(appearance).wardrobe.Where(item => place.Contains(AppearanceEditing.SelectionSlot(item, Catalog))).ToList();
+            var selected = AppearanceEditing.SelectedAt(wornHere, place, Catalog);
             int index = choices.FindIndex(item => item.Matches(selected?.itemId));
             string worn = index >= 0 ? choices[index].Label : selected == null ? "None" : "Saved item unavailable";
             StudioHeading(slotLabel.ToUpperInvariant(), worn + "  ·  " + choices.Count + " styles");
@@ -890,7 +890,7 @@ namespace Gamesim.Presentation
                     // outfit: off one alone, changing clothes would put the freckles back.
                     var sets = AppearanceEditing.IsCharacterSlot(slot) ? draft.Appearance.outfits
                         : new List<CharacterOutfit> { AppearanceEditing.Outfit(draft.Appearance) };
-                    foreach (var set in sets) AppearanceEditing.TakeOff(set, place);
+                    foreach (var set in sets) AppearanceEditing.TakeOff(set, place, Catalog);
                 }));
             remove.name = "Remove " + slot.ToLowerInvariant();
             Enable(remove, selected != null);
@@ -1082,30 +1082,9 @@ namespace Gamesim.Presentation
                 }
                 else if (appearanceCategory == "Colors") draft.Appearance.colors = original.colors.Select(color => color.Clone()).ToList();
                 else if (appearanceCategory == "Clothing")
-                {
-                    // Everything but the hair, the face's details and the accessories, which have pages of their own.
-                    bool Garment(string slot) => AppearanceEditing.IsClothingResetSlot(slot);
-                    foreach (var outfit in draft.Appearance.outfits)
-                    {
-                        var baseline = original.outfits.FirstOrDefault(item => item.id == outfit.id) ?? original.outfits.First();
-                        outfit.wardrobe.RemoveAll(item => Garment(item.slot));
-                        outfit.wardrobe.AddRange(baseline.wardrobe.Where(item => Garment(item.slot)).Select(item => item.Clone()));
-                        outfit.colors = baseline.colors.Select(color => color.Clone()).ToList();
-                    }
-                    draft.Appearance = Catalog.ChangeBody(draft.Appearance, draft.Appearance.bodyId);
-                }
+                    draft.Appearance = AppearanceEditing.ResetClothing(draft.Appearance, original, Catalog);
                 else if (appearanceCategory == "Accessories")
-                {
-                    // The outfit being edited, back to what it wore of them when the edit began.
-                    var outfit = AppearanceEditing.Outfit(draft.Appearance);
-                    var baseline = original.outfits.FirstOrDefault(item => item.id == outfit.id)
-                        ?? original.outfits.FirstOrDefault(item => item.id == original.activeOutfit) ?? original.outfits.FirstOrDefault();
-                    // Only what fits the body it now has: a piece fitted to another body is not put back.
-                    outfit.wardrobe.RemoveAll(item => WardrobeSlots.IsAccessory(item.slot));
-                    if (baseline != null)
-                        outfit.wardrobe.AddRange(baseline.wardrobe.Where(item => WardrobeSlots.IsAccessory(item.slot)
-                            && (AppearanceEditing.Find(Catalog, item.itemId)?.Fits(draft.Appearance.bodyId) ?? true)).Select(item => item.Clone()));
-                }
+                    AppearanceEditing.ResetAccessories(draft.Appearance, original, Catalog);
                 else
                 {
                     // The baseline is the outfit being EDITED, found in the snapshot by its own id -

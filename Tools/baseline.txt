@@ -640,7 +640,8 @@
 # so the floor is their sum (the house-talks-back stack). Counted from the two sides.
 # 11530 = 11499 (main's) + the groundwork's 31 (11499 - 11468 on this branch): disjoint cases, so the floor is their
 # sum (main's sound group). Counted from the two sides.
-Gamesim.EditModeTests 11530
+# 11534 = 11530 + three GrownPiece mesh ownership cases and one returning-eyewear category reset.
+Gamesim.EditModeTests 11534
 # The UMA-free build. 1215 = 1236, the count after the consolidation's lanes (S2a, S2b, S4a), less the 7
 # farewell probes moved to Gamesim.DiagnosticsPlayModeTests and the 14 farewell readiness tests that now
 # compile only under GAMESIM_UMA (judged on the UMA cast); 1230 = 1215 + S2d's 7, S4b's 2, S4c's 2 and
@@ -1347,7 +1348,8 @@ Gamesim.PlayModeTests.UmaBuild 1799
 # 192 = 191 + the fourth looks change's 1 (UmaAllStarPiecesPlayModeTests.VanessasBuiltBodyCarriesHerFittedFace), 2026-11-20.
 # 194 = 192 + two facial expression tests, 2026-11-23.
 # 195 = 194 + Rachel's everyday dress without the grey tights (UmaAppearanceCatalogPlayModeTests.RachelsEverydayDressIsWornWithoutTheGreyTights), 2026-11-27.
-Gamesim.Uma.PlayModeTests 198
+# 207 = 198 + nine fitted eyewear cases (alignment, three catalog rejections, four picker cases and one worn-body case).
+Gamesim.Uma.PlayModeTests 207
 # Diagnostics: feasibility and diagnostic probes, never shipping acceptance. They compile only under
 # GAMESIM_DIAGNOSTICS, which only a diagnostic run adds to the test copy (GAMESIM_DIAGNOSTICS=1 with
 # sync-and-run.sh or the locked runner); the UMA one needs GAMESIM_UMA too. The floor counts that they

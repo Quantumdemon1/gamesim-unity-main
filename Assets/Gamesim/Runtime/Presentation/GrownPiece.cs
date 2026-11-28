@@ -4,11 +4,9 @@ using UnityEngine;
 namespace Gamesim.Presentation
 {
     /// <summary>
-    /// A piece built in code and fitted to one body - grown hair, glasses, earrings, a cap - carrying
-    /// the mesh it was built with, so the mesh goes when the piece does, and holding the hair
-    /// materials it was given, so a painted texture goes when the last piece wearing it does. Marks
-    /// the piece, too: the UMA stylizer flattens every generated material on a body, and these are
-    /// authored already.
+    /// A fitted wardrobe piece. A piece owns the mesh it builds and retains its generated hair
+    /// materials. A piece attached from an authored mesh borrows the mesh and materials from
+    /// the shelf. The component also tells the UMA stylizer to preserve the piece's own finish.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class GrownPiece : MonoBehaviour
@@ -16,10 +14,25 @@ namespace Gamesim.Presentation
         /// <summary>The wardrobe item this piece is, by id.</summary>
         public string ItemId { get; private set; }
         private Mesh mesh;
+        private bool sharedMesh;
         private Material[] held;
 
-        /// <summary>The mesh the piece was built with, in the piece's own space: for a piece shared between two bones, as it was at rest.</summary>
+        /// <summary>The piece's mesh in its own space (at rest for a skinned piece). An attached shared mesh is a read-only asset.</summary>
         public Mesh Mesh => mesh;
+
+        /// <summary>Fits a persistent head-local mesh using the accessory's existing rendering and lifetime rules.</summary>
+        public static GrownPiece AttachShared(Transform parent, string name, string itemId, Mesh source, Material[] materials)
+        {
+            if (parent == null || source == null) return null;
+            var holder = Holder(parent, name);
+            holder.AddComponent<MeshFilter>().sharedMesh = source;
+            holder.AddComponent<MeshRenderer>().sharedMaterials = materials;
+            var piece = holder.AddComponent<GrownPiece>();
+            piece.ItemId = itemId;
+            piece.mesh = source;
+            piece.sharedMesh = true;
+            return piece;
+        }
 
         /// <summary>
         /// Hangs a built mesh on <paramref name="parent"/>. The geometry arrives in the head scan's
@@ -168,7 +181,7 @@ namespace Gamesim.Presentation
 
         private void OnDestroy()
         {
-            Dispose(mesh);
+            if (!sharedMesh) Dispose(mesh);
             HairTextures.Release(held);
             held = null;
         }

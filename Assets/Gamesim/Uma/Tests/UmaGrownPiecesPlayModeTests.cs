@@ -359,6 +359,26 @@ namespace Gamesim.Uma.Tests
             }
         }
 
+        // Lays out every sub-mesh's triangles afresh in one index buffer. Replacing them one sub-mesh
+        // at a time with SetTriangles left overlapping ranges on the built body's mesh, which Unity
+        // logs as an error.
+        private static void SetEverySubMesh(Mesh mesh, List<int>[] triangles)
+        {
+            var indices = new List<int>();
+            var ranges = new UnityEngine.Rendering.SubMeshDescriptor[triangles.Length];
+            for (int s = 0; s < triangles.Length; s++)
+            {
+                ranges[s] = new UnityEngine.Rendering.SubMeshDescriptor(indices.Count, triangles[s].Count, MeshTopology.Triangles);
+                indices.AddRange(triangles[s]);
+            }
+            mesh.SetIndexBufferParams(indices.Count, UnityEngine.Rendering.IndexFormat.UInt32);
+            mesh.SetIndexBufferData(indices, 0, 0, indices.Count);
+            mesh.SetSubMeshes(ranges);
+            Assert.That(mesh.subMeshCount, Is.EqualTo(triangles.Length));
+            for (int s = 0; s < triangles.Length; s++)
+                Assert.That(mesh.GetIndexCount(s), Is.EqualTo((uint)triangles[s].Count));
+        }
+
         [UnityTest]
         public IEnumerator Necklace_UsesTheCurrentJacketWhenDrawnOnASeparateRenderer()
         {
@@ -391,6 +411,8 @@ namespace Gamesim.Uma.Tests
                 var combined = Fit(generated);
                 int lo = slot.vertexOffset, hi = lo + slot.asset.meshData.vertexCount;
                 int removed = 0;
+                var skinTriangles = new List<int>[original.subMeshCount];
+                var coatTriangles = new List<int>[original.subMeshCount];
                 for (int s = 0; s < original.subMeshCount; s++)
                 {
                     var source = original.GetTriangles(s);
@@ -402,9 +424,10 @@ namespace Gamesim.Uma.Tests
                         to.Add(source[t]); to.Add(source[t+1]); to.Add(source[t+2]);
                     }
                     removed += garment.Count;
-                    skinOnly.SetTriangles(rest, s); coatOnly.SetTriangles(garment, s);
+                    skinTriangles[s] = rest; coatTriangles[s] = garment;
                 }
                 Assert.That(removed, Is.Positive);
+                SetEverySubMesh(skinOnly, skinTriangles); SetEverySubMesh(coatOnly, coatTriangles);
                 separate.transform.SetParent(skin.transform, false);
                 var coat = separate.AddComponent<SkinnedMeshRenderer>();
                 // An equivalent bone palette without the actual face joint: this garment cannot

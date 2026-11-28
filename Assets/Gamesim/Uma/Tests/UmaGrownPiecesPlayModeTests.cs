@@ -175,6 +175,311 @@ namespace Gamesim.Uma.Tests
         }
 
         [UnityTest]
+        public IEnumerator Necklaces_RestOnTheMaleHiveJacket()
+            => CheckJacketNecklaces("alex-chen", "male_jacket_hive");
+
+        [UnityTest]
+        public IEnumerator Necklaces_RestOnTheFemaleHiveJacket()
+        {
+            yield return CheckJacketNecklaces("emma-brown", "jacket_hive.001");
+            // This stock look has long, shoulder-weighted hair on the same body as its tank and beads.
+            var janelle = new Built();
+            yield return Build(janelle, new string[0], preset: "janelle-pierzina");
+            var body = janelle.Body;
+            var rig = Rig(body); rig.Rebind(); rig.Update(0f);
+            const string id = "gs-acc-beads";
+            float span = Vector3.Distance(Bone(body, HumanBodyBones.LeftUpperArm), Bone(body, HumanBodyBones.RightUpperArm));
+            var outfit = OutfitSurface(body, "tanktop_yellow", "jacket_hive.001", "bb_female_hair_slot");
+            void CheckFit(string label)
+            {
+                var piece = Piece(body, id);
+                var ornament = piece.GetComponent<MeshRenderer>();
+                Assert.That(Drawn(ornament), Is.True, label);
+                Assert.That(Local(body, ornament).size.x / span, Is.InRange(.20f, .72f), label);
+                AssertSupportedNeckline(body, piece, outfit, label);
+            }
+            try
+            {
+                CheckFit("Janelle's fitted wardrobe");
+                Assert.That(ProceduralAccessories.Dress(body.Root, new[] { id }), Is.EqualTo(1));
+                CheckFit("Janelle after Dress");
+                var layers = body.Root.GetComponent<DynamicCharacterAvatar>().umaData.GetRenderers();
+                Assert.That(ProceduralAccessories.DressOnRenderers(body.Root, new[] { id }, layers), Is.EqualTo(1));
+                CheckFit("Janelle after DressOnRenderers");
+            }
+            finally { Object.Destroy(outfit); }
+        }
+
+        private IEnumerator CheckJacketNecklaces(string preset, string jacket)
+        {
+            string tank = jacket == "male_jacket_hive" ? "male_tanktop_yellow" : "tanktop_yellow";
+            foreach (string garment in new[] { jacket, tank })
+            foreach (string id in new[] { "gs-acc-collar", "gs-acc-chain", "gs-acc-beads" })
+            {
+                var built = new Built();
+                yield return Build(built, new[] { garment + "_Recipe", id }, preset: preset);
+                var body = built.Body;
+                var rig = Rig(body);
+                rig.Rebind(); rig.Update(0f);
+                var piece = Piece(body, id);
+                string label = preset + " / " + garment + " / " + id;
+                var chest = rig.GetBoneTransform(HumanBodyBones.UpperChest) ?? rig.GetBoneTransform(HumanBodyBones.Chest);
+                Assert.That(piece.transform.parent, Is.SameAs(chest), label);
+                float shoulders = Mathf.Abs(Bone(body, HumanBodyBones.RightUpperArm).x - Bone(body, HumanBodyBones.LeftUpperArm).x);
+                var ornament = piece.GetComponent<MeshRenderer>();
+                Assert.That(Drawn(ornament), Is.True, label + " draws the selected necklace.");
+                var bounds = Local(body, ornament);
+                Assert.That(bounds.size.x / shoulders, Is.InRange(.20f, .72f), label + " must wrap the neck inside the shoulder joints.");
+                var surface = OutfitSurface(body, garment, jacket, preset == "emma-brown" ? "Hair_Straight_slot" : "Hair_LeftPart_slot");
+                try { AssertSupportedNeckline(body, piece, surface, label); }
+                finally { Object.Destroy(surface); }
+                var actor = actors[actors.Count - 1];
+                actors.RemoveAt(actors.Count - 1);
+                Object.Destroy(actor);
+                yield return null;
+            }
+        }
+
+        private static bool Drawn(Renderer layer) => layer != null && layer.enabled && !layer.forceRenderingOff
+            && layer.gameObject.activeInHierarchy && layer.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+
+        // Construct an independent collider from the outfit's actually drawn triangles. On a low
+        // neckline allow the exposed body too. Hair stays on the wearer and is counted separately.
+        private static Mesh OutfitSurface(CharacterBody body, string garment, string jacket, string hairSlot)
+        {
+            var data = body.Root.GetComponent<DynamicCharacterAvatar>().umaData;
+            var layers = data.GetRenderers();
+            var slots = data.generatedMaterials.materials.SelectMany(m => m.materialFragments).Select(f => f.slotData)
+                .Where(s => s?.asset?.meshData != null).Distinct().ToArray();
+            if (garment != jacket) Assert.That(slots.Any(s => s.slotName == jacket + "_slot"), Is.False, "The tank replaced the jacket.");
+            var points = new List<Vector3>();
+            var triangles = new List<int>();
+            int clothFaces = 0, hairFaces = 0;
+            for (int r = 0; r < layers.Length; r++)
+            {
+                var layer = layers[r];
+                if (!Drawn(layer) || layer.sharedMesh == null) continue;
+                var mesh = layer.sharedMesh;
+                var kinds = new byte[mesh.vertexCount];
+                foreach (var slot in slots.Where(s => s.skinnedMeshRenderer == r))
+                {
+                    byte kind;
+                    if (slot.slotName == garment + "_slot") kind = 1;
+                    else if (slot.slotName == hairSlot) kind = 2;
+                    else if (garment != jacket && slot.slotName.StartsWith("UMA30_Body_UDIM", System.StringComparison.Ordinal)) kind = 3;
+                    else continue;
+                    int end = slot.vertexOffset + slot.asset.meshData.vertexCount;
+                    Assert.That(slot.vertexOffset, Is.GreaterThanOrEqualTo(0));
+                    Assert.That(end, Is.LessThanOrEqualTo(kinds.Length));
+                    for (int i = slot.vertexOffset; i < end; i++) kinds[i] = kind;
+                }
+                int offset = points.Count;
+                var baked = new Mesh();
+                try
+                {
+                    layer.BakeMesh(baked);
+                    var matrix = body.Root.transform.worldToLocalMatrix * layer.transform.localToWorldMatrix;
+                    points.AddRange(baked.vertices.Select(matrix.MultiplyPoint3x4));
+                }
+                finally { Object.Destroy(baked); }
+                var materials = layer.sharedMaterials;
+                for (int s = 0; s < mesh.subMeshCount && s < materials.Length; s++)
+                {
+                    if (materials[s] == null || mesh.GetTopology(s) != MeshTopology.Triangles) continue;
+                    var indices = mesh.GetTriangles(s);
+                    for (int i = 0; i < indices.Length; i += 3)
+                    {
+                        int a = indices[i], b = indices[i + 1], c = indices[i + 2];
+                        byte kind = kinds[a];
+                        if (kind == 0 || kind != kinds[b] || kind != kinds[c]) continue;
+                        if (kind == 2) { hairFaces++; continue; }
+                        if (kind == 1) clothFaces++;
+                        triangles.Add(offset + a); triangles.Add(offset + b); triangles.Add(offset + c);
+                    }
+                }
+            }
+            Assert.That(clothFaces, Is.Positive, garment + " contributes drawn cloth triangles.");
+            Assert.That(hairFaces, Is.Positive, "The wearer keeps the drawn hair from " + hairSlot + ".");
+            var surface = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            surface.SetVertices(points); surface.SetTriangles(triangles, 0);
+            return surface;
+        }
+
+        // Probe the generated accessory and baked clothing independently from the fitting code.
+        // Each bearing gets equal weight, including the undecorated back and the two shoulders.
+        private static void AssertSupportedNeckline(CharacterBody body, GrownPiece piece, Mesh outfit, string label)
+        {
+            const int sectors = 24;
+            var sums = new Vector3[sectors];
+            var counts = new int[sectors];
+            var root = body.Root.transform;
+            var neck = Bone(body, HumanBodyBones.Neck);
+            foreach (var vertex in piece.Mesh.vertices)
+            {
+                var p = root.InverseTransformPoint(piece.transform.TransformPoint(vertex));
+                Assert.That(Finite(p), Is.True, label);
+                float angle = Mathf.Repeat(Mathf.Atan2(p.x - neck.x, p.z - neck.z), Mathf.PI * 2f);
+                int sector = Mathf.FloorToInt(angle * sectors / (Mathf.PI * 2f)) % sectors;
+                sums[sector] += p;
+                counts[sector]++;
+            }
+
+            var surface = new GameObject("Neckline fit measurement");
+            bool hitBackfaces = Physics.queriesHitBackfaces;
+            try
+            {
+                surface.transform.SetParent(root, false);
+                var collider = surface.AddComponent<MeshCollider>();
+                collider.sharedMesh = outfit;
+                Physics.SyncTransforms();
+                Physics.queriesHitBackfaces = true;
+                int supported = 0;
+                for (int i = 0; i < sectors; i++)
+                {
+                    Assert.That(counts[i], Is.Positive, label + " must form a closed loop.");
+                    var p = sums[i] / counts[i];
+                    var outward = new Vector3(p.x - neck.x, 0f, p.z - neck.z).normalized;
+                    var direction = root.TransformDirection(outward + Vector3.up * .55f).normalized;
+                    const float start = .06f;
+                    var ray = new Ray(root.TransformPoint(p) + direction * start, -direction);
+                    bool hitSurface = collider.Raycast(ray, out var hit, start * 2f);
+                    float gap = hit.distance - start;
+                    bool supportedHere = hitSurface && gap >= -.005f && gap <= .016f;
+                    if (supportedHere) supported++;
+                    // The two bins flanking each shoulder must individually meet the fit bound.
+                    if (i == 5 || i == 6 || i == 17 || i == 18)
+                        Assert.That(supportedHere, Is.True, label + " at lateral sector " + i + ", signed probe gap " + gap + " m.");
+                }
+                Assert.That(supported, Is.GreaterThanOrEqualTo(22), label + " requires nearby drawn skin or cloth around the loop.");
+            }
+            finally
+            {
+                Physics.queriesHitBackfaces = hitBackfaces;
+                Object.Destroy(surface);
+            }
+        }
+
+        // Lays out every sub-mesh's triangles afresh in one index buffer. Replacing them one sub-mesh
+        // at a time with SetTriangles left overlapping ranges on the built body's mesh, which Unity
+        // logs as an error.
+        private static void SetEverySubMesh(Mesh mesh, List<int>[] triangles)
+        {
+            var indices = new List<int>();
+            var ranges = new UnityEngine.Rendering.SubMeshDescriptor[triangles.Length];
+            for (int s = 0; s < triangles.Length; s++)
+            {
+                ranges[s] = new UnityEngine.Rendering.SubMeshDescriptor(indices.Count, triangles[s].Count, MeshTopology.Triangles);
+                indices.AddRange(triangles[s]);
+            }
+            mesh.SetIndexBufferParams(indices.Count, UnityEngine.Rendering.IndexFormat.UInt32);
+            mesh.SetIndexBufferData(indices, 0, 0, indices.Count);
+            mesh.SetSubMeshes(ranges);
+            Assert.That(mesh.subMeshCount, Is.EqualTo(triangles.Length));
+            for (int s = 0; s < triangles.Length; s++)
+                Assert.That(mesh.GetIndexCount(s), Is.EqualTo((uint)triangles[s].Count));
+        }
+
+        [UnityTest]
+        public IEnumerator Necklace_UsesTheCurrentJacketWhenDrawnOnASeparateRenderer()
+        {
+            const string id = "gs-acc-collar";
+            var built = new Built();
+            yield return Build(built, new[] { "male_jacket_hive_Recipe", id }, preset: "alex-chen");
+            var body = built.Body;
+            var rig = Rig(body); rig.Rebind(); rig.Update(0f);
+            var data = body.Root.GetComponent<DynamicCharacterAvatar>().umaData;
+            var slot = data.generatedMaterials.materials.SelectMany(material => material.materialFragments)
+                .Select(fragment => fragment.slotData).First(s => s != null && s.slotName == "male_jacket_hive_slot");
+            var generated = data.GetRenderers();
+            var skin = generated[slot.skinnedMeshRenderer];
+            var original = skin.sharedMesh;
+            var skinOnly = Object.Instantiate(original); var coatOnly = Object.Instantiate(original);
+            var separate = new GameObject("Separately rendered Hive jacket");
+            var coatHead = new GameObject("Jacket head bone");
+            var weights = Enumerable.Range(0, original.blendShapeCount).Select(skin.GetBlendShapeWeight).ToArray();
+            LODGroup group = null;
+            Vector3[] Fit(SkinnedMeshRenderer[] layers)
+            {
+                int fitted = layers == null ? ProceduralAccessories.Dress(body.Root, new[] { id })
+                    : ProceduralAccessories.DressOnRenderers(body.Root, new[] { id }, layers);
+                Assert.That(fitted, Is.EqualTo(1));
+                var piece = Piece(body, id);
+                return piece.Mesh.vertices.Select(piece.transform.TransformPoint).ToArray();
+            }
+            try
+            {
+                var combined = Fit(generated);
+                int lo = slot.vertexOffset, hi = lo + slot.asset.meshData.vertexCount;
+                int removed = 0;
+                var skinTriangles = new List<int>[original.subMeshCount];
+                var coatTriangles = new List<int>[original.subMeshCount];
+                for (int s = 0; s < original.subMeshCount; s++)
+                {
+                    var source = original.GetTriangles(s);
+                    var garment = new List<int>();
+                    var rest = new List<int>();
+                    for (int t = 0; t < source.Length; t += 3)
+                    {
+                        var to = source[t] >= lo && source[t] < hi ? garment : rest;
+                        to.Add(source[t]); to.Add(source[t+1]); to.Add(source[t+2]);
+                    }
+                    removed += garment.Count;
+                    skinTriangles[s] = rest; coatTriangles[s] = garment;
+                }
+                Assert.That(removed, Is.Positive);
+                SetEverySubMesh(skinOnly, skinTriangles); SetEverySubMesh(coatOnly, coatTriangles);
+                separate.transform.SetParent(skin.transform, false);
+                var coat = separate.AddComponent<SkinnedMeshRenderer>();
+                // An equivalent bone palette without the actual face joint: this garment cannot
+                // win the head scan merely because both test meshes retain the original vertices.
+                var head = rig.GetBoneTransform(HumanBodyBones.Head);
+                coatHead.transform.SetParent(head, false);
+                coat.sharedMesh = coatOnly; coat.bones = skin.bones.Select(b => b == head ? coatHead.transform : b).ToArray();
+                coat.rootBone = skin.rootBone;
+                coat.sharedMaterials = skin.sharedMaterials;
+                skin.sharedMesh = skinOnly;
+                for (int i = 0; i < weights.Length; i++)
+                {
+                    skin.SetBlendShapeWeight(i, weights[i]); coat.SetBlendShapeWeight(i, weights[i]);
+                }
+                var layers = generated.Append(coat).ToArray();
+                float Change(Vector3[] first, Vector3[] second)
+                {
+                    Assert.That(second.Length, Is.EqualTo(first.Length));
+                    return Enumerable.Range(0, first.Length).Max(i => Vector3.Distance(first[i], second[i]));
+                }
+                Assert.That(Change(combined, Fit(layers)), Is.LessThan(.001f), "The separately drawn jacket holds the same necklace.");
+                Assert.That(Change(combined, Fit(null)), Is.LessThan(.001f), "The original Dress entry point also finds the separate jacket.");
+                var bare = Fit(generated);
+                Assert.That(Change(combined, bare), Is.GreaterThan(.003f), "The jacket materially changes the fit.");
+                coat.enabled = false;
+                Assert.That(Change(bare, Fit(layers)), Is.LessThan(.001f), "A disabled jacket contributes no support.");
+                coat.enabled = true; coat.forceRenderingOff = true;
+                Assert.That(Change(bare, Fit(layers)), Is.LessThan(.001f), "A jacket forced off contributes no support.");
+                coat.forceRenderingOff = false;
+                Assert.That(body.Root.GetComponent<LODGroup>(), Is.Null);
+                group = body.Root.AddComponent<LODGroup>();
+                group.SetLODs(new[] { new LOD(.5f, new Renderer[] { skin }), new LOD(.1f, new Renderer[] { coat }) });
+                Assert.That(Change(bare, Fit(null)), Is.LessThan(.001f), "A different detail level must not dress the same neck twice.");
+                Assert.That(ProceduralAccessories.DressOnRenderers(body.Root, new[] { id, "gs-acc-glasses" },
+                    new SkinnedMeshRenderer[0]), Is.EqualTo(2), "A hidden body still wears its selected necklace and glasses.");
+                Assert.That(Piece(body, "gs-acc-glasses"), Is.Not.Null);
+                var fallback = Piece(body, id).GetComponent<MeshRenderer>();
+                float span = Vector3.Distance(Bone(body, HumanBodyBones.LeftUpperArm), Bone(body, HumanBodyBones.RightUpperArm));
+                Assert.That(Drawn(fallback), Is.True);
+                Assert.That(Local(body, fallback).size.x / span, Is.InRange(.20f, .72f));
+            }
+            finally
+            {
+                skin.sharedMesh = original;
+                for (int i = 0; i < weights.Length; i++) skin.SetBlendShapeWeight(i, weights[i]);
+                if (group != null) Object.Destroy(group);
+                Object.Destroy(coatHead);
+                Object.Destroy(separate); Object.Destroy(skinOnly); Object.Destroy(coatOnly);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator GrownPieces_KeepTheirOwnFinishes()
         {
             var built = new Built();

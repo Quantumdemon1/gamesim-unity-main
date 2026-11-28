@@ -12,7 +12,8 @@ namespace Gamesim.Uma
     /// wardrobe recipes in Resources/Gamesim/Private (and their catalog entries in
     /// Resources/Gamesim/CharacterCatalog/Private, which the catalog's own Resources.LoadAll already reads).
     /// Both folders are ignored by git, and UMA's project index (a tracked asset) never lists them, so they are
-    /// put on the index here, at run time, before the catalog reads a recipe.
+    /// put on the index here, at run time, before the catalog reads a recipe. Fitted eyewear in the
+    /// same shelf is loaded directly by UmaAppearanceCatalog and does not enter the UMA index.
     ///
     /// <para>Each asset is registered once per index and per play session, with UMA's run-time entry point
     /// (<c>ProcessNewItem</c>, which never marks the index dirty). An asset named like one the index already

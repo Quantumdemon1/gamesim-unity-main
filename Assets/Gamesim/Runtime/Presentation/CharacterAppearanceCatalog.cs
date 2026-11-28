@@ -34,11 +34,12 @@ namespace Gamesim.Presentation
         public string[] ColorChannels = Array.Empty<string>();
         public Sprite Thumbnail;
         /// <summary>
-        /// Worn only where a library look names it: never offered by a picker, by Randomize, by a
-        /// reset or as a substitute (see <see cref="AppearanceEditing.Choices"/>). The item stays in
-        /// the catalog, so a look or a save that names it finds it and wears it.
+        /// Excludes this item from Randomize and substitution. A look or save can still name it.
+        /// The creator can also offer it for manual selection through <see cref="ShowInManualPicker"/>.
         /// </summary>
         public bool PickerHidden;
+        /// <summary>Explicit manual opt-in for an otherwise hidden item. Automatic choices still exclude it.</summary>
+        public bool ShowInManualPicker;
         public bool Fits(string body) => CompatibleBodies.Length == 0 || CompatibleBodies.Contains(body);
         public bool Matches(string id) => Id == id || Aliases.Contains(id);
     }
@@ -60,15 +61,16 @@ namespace Gamesim.Presentation
 
         /// <summary>
         /// The choices a row offers: the place's offered items that fit the body, plus any
-        /// picker-hidden item named in <paramref name="keep"/> (the draft's own library look, and
-        /// what is worn now). A place of two slots lists the code-built slot's items first, then its
+        /// picker-hidden item named in <paramref name="keep"/> (the draft's library look and worn items).
+        /// Manual selection also offers <see cref="AppearanceItem.ShowInManualPicker"/> items.
+        /// A place of two slots lists the code-built slot's items first, then its
         /// twin's; within a slot, catalog order. For one slot and no hidden item this is every item
         /// of the slot that fits, in catalog order, as the creator listed them before.
         /// </summary>
         public static List<AppearanceItem> Choices(ICharacterAppearanceCatalog catalog, IReadOnlyList<string> place, string bodyId,
-            ICollection<string> keep = null) =>
+            ICollection<string> keep = null, bool manualSelection = false) =>
             place.SelectMany(slot => catalog.Items.Where(item => item.Slot == slot && item.Fits(bodyId)
-                && (!item.PickerHidden || (keep != null && keep.Any(item.Matches))))).ToList();
+                && (!item.PickerHidden || (manualSelection && item.ShowInManualPicker) || (keep != null && keep.Any(item.Matches))))).ToList();
 
         /// <summary>
         /// The item ids of the library look <paramref name="appearance"/> starts from (its presetId,
@@ -85,14 +87,65 @@ namespace Gamesim.Presentation
         }
 
         /// <summary>Takes off whatever <paramref name="outfit"/> wears on <paramref name="place"/>: every slot of it.</summary>
-        public static void TakeOff(CharacterOutfit outfit, IReadOnlyList<string> place) =>
-            outfit?.wardrobe.RemoveAll(worn => place.Contains(worn.slot));
+        public static void TakeOff(CharacterOutfit outfit, IReadOnlyList<string> place, ICharacterAppearanceCatalog catalog = null) =>
+            outfit?.wardrobe.RemoveAll(worn => place.Contains(SelectionSlot(worn, catalog)));
+
+        /// <summary>Older saves can keep installed glasses in a Missing-n slot. The body resolves these
+        /// IDs to one pair of glasses. Other missing rows keep their saved slot and reset behavior.</summary>
+        public static string SelectionSlot(AppearanceWardrobe worn, ICharacterAppearanceCatalog catalog)
+        {
+            if (worn.slot != null && worn.slot.StartsWith("Missing-", StringComparison.Ordinal)
+                && Find(catalog, worn.itemId)?.Slot == "Eyewear") return "Eyewear";
+            return worn.slot;
+        }
+
+        public static AppearanceWardrobe SelectedAt(IReadOnlyList<AppearanceWardrobe> worn,
+            IReadOnlyList<string> place, ICharacterAppearanceCatalog catalog)
+        {
+            // The body displays the last fitted frame ahead of any retained stock pair.
+            if (place.Contains("Eyewear"))
+            {
+                var fitted = worn.LastOrDefault(row => Find(catalog, row.itemId)?.Slot == "Eyewear"
+                    && !ProceduralAccessories.IsProcedural(row.itemId));
+                if (fitted != null) return fitted;
+            }
+            return worn.FirstOrDefault(row => row.slot == place[place.Count - 1]) ?? worn.FirstOrDefault();
+        }
 
         /// <summary>
         /// Whether the Clothing page's reset owns <paramref name="slot"/>: everything but the hair, the
         /// face's details and the accessories, which have pages of their own.
         /// </summary>
         public static bool IsClothingResetSlot(string slot) => !CharacterSlots.Contains(slot) && !WardrobeSlots.IsAccessory(slot);
+
+        /// <summary>Restore each outfit's garments and dyes, then reconcile them with the current body.</summary>
+        public static CharacterAppearance ResetClothing(CharacterAppearance draft, CharacterAppearance original,
+            ICharacterAppearanceCatalog catalog)
+        {
+            bool Garment(AppearanceWardrobe row) => IsClothingResetSlot(SelectionSlot(row, catalog));
+            foreach (var outfit in draft.outfits)
+            {
+                var baseline = original.outfits.FirstOrDefault(item => item.id == outfit.id) ?? original.outfits.First();
+                outfit.wardrobe.RemoveAll(Garment);
+                outfit.wardrobe.AddRange(baseline.wardrobe.Where(Garment).Select(row => row.Clone()));
+                outfit.colors = baseline.colors.Select(color => color.Clone()).ToList();
+            }
+            return catalog.ChangeBody(draft, draft.bodyId);
+        }
+
+        /// <summary>Restore the edited outfit's original accessories that fit its current body.</summary>
+        public static void ResetAccessories(CharacterAppearance draft, CharacterAppearance original,
+            ICharacterAppearanceCatalog catalog)
+        {
+            var outfit = Outfit(draft);
+            var baseline = original.outfits.FirstOrDefault(item => item.id == outfit.id)
+                ?? original.outfits.FirstOrDefault(item => item.id == original.activeOutfit) ?? original.outfits.FirstOrDefault();
+            bool Accessory(AppearanceWardrobe row) => WardrobeSlots.IsAccessory(SelectionSlot(row, catalog));
+            outfit.wardrobe.RemoveAll(Accessory);
+            if (baseline != null)
+                outfit.wardrobe.AddRange(baseline.wardrobe.Where(row => Accessory(row)
+                    && (Find(catalog, row.itemId)?.Fits(draft.bodyId) ?? true)).Select(row => row.Clone()));
+        }
 
         /// <summary>
         /// Randomize's accessories, on the outfit being edited: for each Accessories row, about one
@@ -108,7 +161,7 @@ namespace Gamesim.Presentation
                 var choices = Choices(c, place, a.bodyId);
                 if (choices.Count > 0 && random.NextDouble() < odds)
                     Wear(a, choices[random.Next(choices.Count)], c);
-                else TakeOff(Outfit(a), place);
+                else TakeOff(Outfit(a), place, c);
             }
         }
 
@@ -227,7 +280,7 @@ namespace Gamesim.Presentation
             // A code-built piece and a UMA item on the same place on the body (WardrobeSlots.Twins) are never
             // worn together: wearing either takes the other off.
             var twins = WardrobeSlots.Twins(item.Slot);
-            outfit.wardrobe.RemoveAll(worn => worn.slot == item.Slot || item.SuppressedSlots.Contains(worn.slot)
+            outfit.wardrobe.RemoveAll(worn => SelectionSlot(worn, catalog) == item.Slot || item.SuppressedSlots.Contains(worn.slot)
                 || Array.IndexOf(twins, worn.slot) >= 0
                 || item.Conflicts.Any(conflict => Find(catalog, conflict)?.Matches(worn.itemId) == true || conflict == worn.itemId)
                 || catalog.Items.Any(other => other.Matches(worn.itemId) &&

@@ -170,8 +170,9 @@ namespace Gamesim.Uma
             // The line of the look each of those slots came from: a piece made for the look keeps its own colours.
             var dressedFrom = new Dictionary<string, string>(StringComparer.Ordinal);
             var wornSet = appearance?.outfits.FirstOrDefault(item => item.id == appearance.activeOutfit)?.wardrobe;
-            // Pieces built in code are not UMA recipes: they are fitted once the body is built.
+            // Procedural pieces and authored eyewear are fitted after UMA builds the body.
             string grownHair = null;
+            FittedEyewear glasses = null;
             var accessories = new List<string>();
             // The UMA slots a recipe actually dressed (the recipe's own slot, never a saved Missing-n).
             var umaWorn = new HashSet<string>(StringComparer.Ordinal);
@@ -180,6 +181,8 @@ namespace Gamesim.Uma
                 if (ProceduralHair.IsProcedural(recipeName)) { grownHair = recipeName; continue; }
                 if (ProceduralAccessories.IsProcedural(recipeName)) { accessories.Add(recipeName); continue; }
                 var installedCatalog = (UmaAppearanceCatalog)Catalog;
+                var selectedGlasses = installedCatalog.Glasses(recipeName, look.Race);
+                if (selectedGlasses != null) { glasses = selectedGlasses; continue; }
                 var recipe = indexer.GetAsset<UMAWardrobeRecipe>(installedCatalog.ResolveRecipeName(recipeName));
                 if (recipe == null || (recipe.compatibleRaces.Count > 0 && !recipe.compatibleRaces.Contains(look.Race)))
                 {
@@ -202,7 +205,11 @@ namespace Gamesim.Uma
             }
             // A UMA item and the code-built piece on the same place are never shown together: a look or a
             // save that names both shows the UMA item. The saved choice is kept as it is.
-            accessories.RemoveAll(id => WardrobeSlots.Twins(ProceduralAccessories.Find(id)?.Slot).Any(umaWorn.Contains));
+            accessories.RemoveAll(id =>
+            {
+                var slot = ProceduralAccessories.Find(id)?.Slot;
+                return (glasses != null && slot == "Eyewear") || WardrobeSlots.Twins(slot).Any(umaWorn.Contains);
+            });
 
             // Skin and hair go in raw: see SkinColour and HairColour.
             avatar.SetRawColor(SkinColor, SkinColour(look.Skin), false);
@@ -247,7 +254,7 @@ namespace Gamesim.Uma
             // House proportions first, then whatever this houseguest overrides.
             root.AddComponent<UmaBodyTint>().Bind(avatar, wardrobe, look.Dna,
                 preserveFabric: appearance != null, buildState: buildState, garmentTints: fabric,
-                skin: look.Skin, brows: look.Brows, grownHair: grownHair, hair: look.Hair, accessories: accessories);
+                skin: look.Skin, brows: look.Brows, grownHair: grownHair, hair: look.Hair, accessories: accessories, glasses: glasses);
 
             // The face. Added here rather than after the build because UMA hands the expression
             // player the race's pose set during the avatar's own Start, and only to a player that

@@ -51,11 +51,13 @@ namespace Gamesim.Uma
         private bool hasBrows;
         private string grownHair;
         private IReadOnlyList<string> accessories;
+        private FittedEyewear glasses;
+        private GrownPiece wornGlasses;
 
         internal void Bind(DynamicCharacterAvatar target, Color wardrobe, IReadOnlyDictionary<string, float> dna,
             bool preserveFabric = false, CharacterBodyBuildState buildState = null,
             IReadOnlyDictionary<string, Color> garmentTints = null, Color? skin = null, Color? brows = null,
-            string grownHair = null, Color? hair = null, IReadOnlyList<string> accessories = null)
+            string grownHair = null, Color? hair = null, IReadOnlyList<string> accessories = null, FittedEyewear glasses = null)
         {
             avatar = target;
             fabric = wardrobe;
@@ -68,6 +70,7 @@ namespace Gamesim.Uma
             this.grownHair = grownHair;
             this.hair = hair ?? new Color(.2f, .14f, .1f);
             this.accessories = accessories;
+            this.glasses = glasses;
             if (avatar == null) return;
             avatar.OnCharacterUpdated += OnCharacterUpdated;
             avatar.OnCharacterBegun += OnCharacterBegun;
@@ -292,13 +295,23 @@ namespace Gamesim.Uma
         private bool Unscaled => transform.lossyScale.sqrMagnitude < 1e-6f;
 
         /// <summary>
-        /// Grows the hair and fits the accessories built in code, on the finished body: both are
-        /// read off its head, so they wait for the build, and are refitted after every rebuild in
-        /// case a proportion slider moved the face they sit on. Fitted to the body standing (see
-        /// <see cref="StandingPose"/>), whatever it is doing when the fit lands.
+        /// Aligns authored eyewear with the built body's live eye bones. Hair and procedural
+        /// accessory fits are read off the standing body. Each rebuild refits the selected pieces
+        /// after UMA applies the wearer's proportions.
         /// </summary>
         private void FitGrownPieces()
         {
+            if (glasses != null)
+            {
+                var rig = GetComponentInChildren<Animator>();
+                var head = rig != null && rig.isHuman ? rig.GetBoneTransform(HumanBodyBones.Head) : null;
+                if (wornGlasses == null || wornGlasses.transform.parent != head)
+                {
+                    GrownPiece.RemoveAll(gameObject, FittedEyewear.HolderName);
+                    wornGlasses = glasses.Attach(head);
+                }
+                if (wornGlasses != null) glasses.Align(rig, wornGlasses.transform);
+            }
             bool growing = grownHair != null, dressing = accessories != null && accessories.Count > 0;
             if (!growing && !dressing) return;
             using (StandingPose())

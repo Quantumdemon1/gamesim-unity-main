@@ -20,7 +20,10 @@ namespace Gamesim.Uma
         private readonly Dictionary<string, string[]> dnaByBody = new Dictionary<string, string[]>(StringComparer.Ordinal);
         private readonly List<string> diagnostics = new List<string>();
         private readonly List<LookPieces.Piece> tagged = new List<LookPieces.Piece>();
+        private static readonly HashSet<EntityId> reportedFits = new HashSet<EntityId>();
         private readonly HashSet<string> warned = new HashSet<string>(StringComparer.Ordinal);
+        private readonly Dictionary<(string, string), FittedEyewear> glasses = new Dictionary<(string, string), FittedEyewear>();
+        internal FittedEyewear Glasses(string id, string race) => glasses.TryGetValue((id, race), out var fit) ? fit : null;
         public IReadOnlyList<string> Diagnostics => diagnostics;
         public IReadOnlyList<AppearanceBodyOption> Bodies => bodies;
         public IReadOnlyList<AppearanceItem> Items => items;
@@ -74,7 +77,7 @@ namespace Gamesim.Uma
             new AppearanceControl("earsRotation", "Ear angle", "Face"),
         };
 
-        public UmaAppearanceCatalog(IEnumerable<UmaWardrobeCatalog> content = null)
+        public UmaAppearanceCatalog(IEnumerable<UmaWardrobeCatalog> content = null, IEnumerable<FittedEyewear> eyewear = null)
         {
             var index = UMAAssetIndexer.Instance;
             if (index == null) return;
@@ -146,8 +149,8 @@ namespace Gamesim.Uma
                 if (item.Tags.Any(tag => tag.StartsWith(LookPieces.WornBy, StringComparison.Ordinal)))
                     tagged.Add(new LookPieces.Piece { Id = item.Id, Slot = item.Slot, Tags = item.Tags, Races = item.CompatibleBodies });
 
-            // What UMA's library has none of, built in code and fitted to the body: textured hair
-            // (see ProceduralHair) and accessories (see ProceduralAccessories). Both bodies wear all of it.
+            // Hair and accessories built in code are ordinary picker choices. Authored eyewear
+            // follows them, available by explicit outfit selection when its race fits are installed.
             if (bodies.Count == 0) return;
             var everyone = bodies.Select(body => body.Id).ToArray();
             foreach (var style in ProceduralHair.Styles)
@@ -165,6 +168,51 @@ namespace Gamesim.Uma
                     FallbackPriority = 200, CompatibleBodies = everyone,
                     Thumbnail = GrownThumbnails.For(accessory.Id),
                 });
+            AddEyewear(eyewear ?? Resources.LoadAll<FittedEyewear>(PrivatePieceShelf.Folder), everyone, knownKeys);
+        }
+
+        private void AddEyewear(IEnumerable<FittedEyewear> source, string[] races, HashSet<string> catalogKeys)
+        {
+            var candidates = new List<FittedEyewear>();
+            foreach (var fit in source.Distinct())
+            {
+                if (fit == null || !ValidId(fit.id) || !fit.Complete || !races.Contains(fit.race))
+                    DropFit(fit, "invalid ID, incomplete fit or unavailable race");
+                else candidates.Add(fit);
+            }
+
+            foreach (var design in candidates.GroupBy(fit => fit.id).OrderBy(group => group.Key, StringComparer.Ordinal))
+            {
+                var fits = design.OrderBy(fit => fit.race, StringComparer.Ordinal).ToArray();
+                string reason = null;
+                if (catalogKeys.Contains(design.Key) || items.Any(item => item.Matches(design.Key)))
+                    reason = "ID already in use";
+                else if (races.Any(race => fits.Count(fit => fit.race == race) != 1))
+                    reason = "requires one fit per playable race";
+                if (reason != null)
+                {
+                    foreach (var fit in fits) DropFit(fit, reason);
+                    continue;
+                }
+                foreach (var fit in fits) glasses.Add((fit.id, fit.race), fit);
+                items.Add(new AppearanceItem
+                {
+                    Id = design.Key, Slot = "Eyewear", Label = fits[0].label, PickerHidden = true,
+                    ShowInManualPicker = fits.All(fit => fit.offerInCreator),
+                    CompatibleBodies = races, FallbackPriority = 200, Thumbnail = fits[0].thumbnail,
+                });
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetFitWarnings() => reportedFits.Clear();
+
+        private void DropFit(FittedEyewear fit, string reason)
+        {
+            string source = fit == null ? "(missing asset)" : fit.name + " [" + fit.id + ", " + fit.race + "]";
+            string message = "Ignoring fitted eyewear " + source + ": " + reason;
+            diagnostics.Add(message);
+            if (reportedFits.Add(fit == null ? default : fit.GetEntityId())) Debug.LogWarning("[Gamesim.Uma] " + message, fit);
         }
 
         private void AddBody(UMAAssetIndexer index, string id, string label)
@@ -176,8 +224,9 @@ namespace Gamesim.Uma
 
         public string ResolveRecipeName(string id) => id != null && recipeNames.TryGetValue(id, out var recipe) ? recipe : id;
 
-        /// <summary>An item built in code rather than a UMA recipe: grown hair or an accessory.</summary>
-        public static bool IsGrown(string id) => ProceduralHair.IsProcedural(id) || ProceduralAccessories.IsProcedural(id);
+        /// <summary>A wardrobe ID fitted after the UMA build: procedural hair, an accessory or authored eyewear.</summary>
+        public static bool IsGrown(string id) => ProceduralHair.IsProcedural(id) || ProceduralAccessories.IsProcedural(id)
+            || (id != null && id.StartsWith(FittedEyewear.Prefix, StringComparison.Ordinal));
 
         /// <summary>
         /// Whether <paramref name="itemId"/> (an item's id or alias) is a piece a catalog tag names the library look
@@ -211,7 +260,7 @@ namespace Gamesim.Uma
         public AppearanceItem FindEquivalent(string itemId, string slot, string bodyId)
         {
             var original = AppearanceEditing.Find(this, itemId);
-            // A picker-hidden item is worn only where a library look names it: never a substitute.
+            // ShowInManualPicker permits an explicit creator choice. Picker-hidden items stay out of substitution.
             return items.Where(item => item.Slot == slot && item.Fits(bodyId) && !item.PickerHidden)
                 .OrderByDescending(item => original != null && !string.IsNullOrEmpty(original.StyleGroup) && item.StyleGroup == original.StyleGroup)
                 .ThenByDescending(item => original == null ? 0 : item.Tags.Intersect(original.Tags).Count())

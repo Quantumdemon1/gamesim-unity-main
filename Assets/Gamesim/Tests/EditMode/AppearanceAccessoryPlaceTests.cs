@@ -334,6 +334,30 @@ namespace Gamesim.Tests.EditMode
         }
 
         [Test]
+        public void ReturningEyewearInMissingSlotsBelongsToAccessoriesReset()
+        {
+            var catalog = new StubCatalog();
+            var originalFrames = Item("original-frames", "Eyewear");
+            var editedFrames = Item("edited-frames", "Eyewear");
+            catalog.All.AddRange(new[] { originalFrames, editedFrames });
+            var original = Dressed(originalFrames, Item("original-shirt", "Chest"));
+            var draft = Dressed(editedFrames, Item("edited-shirt", "Chest"));
+            original.outfits[0].wardrobe[0].slot = "Missing-2";
+            draft.outfits[0].wardrobe[0].slot = "Missing-5";
+
+            draft = AppearanceEditing.ResetClothing(draft, original, catalog);
+            Assert.That(WornIn(draft, "Chest"), Is.EqualTo("original-shirt"));
+            Assert.That(WornIn(draft, "Missing-5"), Is.EqualTo(editedFrames.Id));
+            Assert.That(WornIn(draft, "Missing-2"), Is.Null);
+
+            AppearanceEditing.ResetAccessories(draft, original, catalog);
+            Assert.That(WornIn(draft, "Missing-2"), Is.EqualTo(originalFrames.Id));
+            Assert.That(WornIn(draft, "Missing-5"), Is.Null);
+            Assert.That(WornIn(draft, "Chest"), Is.EqualTo("original-shirt"));
+            Assert.That(draft.outfits[0].wardrobe.Count, Is.EqualTo(2));
+        }
+
+        [Test]
         public void ClothingResetLeavesEveryAccessorySlotToItsPage()
         {
             foreach (string slot in WardrobeSlots.Accessories)

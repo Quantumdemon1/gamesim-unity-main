@@ -359,11 +359,13 @@ namespace Gamesim.Uma.Tests
             }
         }
 
-        // Lays out every sub-mesh's triangles afresh in one index buffer. Replacing them one sub-mesh
-        // at a time with SetTriangles left overlapping ranges on the built body's mesh, which Unity
-        // logs as an error.
+        // UMA gives a two-pass material (the hair) two sub-meshes on one shared index range, and
+        // Unity's per-sub-mesh SetTriangles cannot resize either of them. So every sub-mesh is laid
+        // out afresh in one index buffer, a shared range copied once for each. The int indices need
+        // the 32-bit format.
         private static void SetEverySubMesh(Mesh mesh, List<int>[] triangles)
         {
+            Assert.That(mesh.lodCount, Is.LessThanOrEqualTo(1), "The built body's mesh carries no mesh LODs.");
             var indices = new List<int>();
             var ranges = new UnityEngine.Rendering.SubMeshDescriptor[triangles.Length];
             for (int s = 0; s < triangles.Length; s++)
@@ -376,7 +378,10 @@ namespace Gamesim.Uma.Tests
             mesh.SetSubMeshes(ranges);
             Assert.That(mesh.subMeshCount, Is.EqualTo(triangles.Length));
             for (int s = 0; s < triangles.Length; s++)
+            {
                 Assert.That(mesh.GetIndexCount(s), Is.EqualTo((uint)triangles[s].Count));
+                Assert.That(mesh.GetTriangles(s), Is.EqualTo(triangles[s].ToArray()), "Sub-mesh " + s + " reads back as written.");
+            }
         }
 
         [UnityTest]
@@ -410,7 +415,8 @@ namespace Gamesim.Uma.Tests
             {
                 var combined = Fit(generated);
                 int lo = slot.vertexOffset, hi = lo + slot.asset.meshData.vertexCount;
-                int removed = 0;
+                int removed = 0, joining = 0;
+                bool InJacket(int vertex) => vertex >= lo && vertex < hi;
                 var skinTriangles = new List<int>[original.subMeshCount];
                 var coatTriangles = new List<int>[original.subMeshCount];
                 for (int s = 0; s < original.subMeshCount; s++)
@@ -420,13 +426,16 @@ namespace Gamesim.Uma.Tests
                     var rest = new List<int>();
                     for (int t = 0; t < source.Length; t += 3)
                     {
-                        var to = source[t] >= lo && source[t] < hi ? garment : rest;
+                        bool jacket = InJacket(source[t]);
+                        if (InJacket(source[t+1]) != jacket || InJacket(source[t+2]) != jacket) joining++;
+                        var to = jacket ? garment : rest;
                         to.Add(source[t]); to.Add(source[t+1]); to.Add(source[t+2]);
                     }
                     removed += garment.Count;
                     skinTriangles[s] = rest; coatTriangles[s] = garment;
                 }
                 Assert.That(removed, Is.Positive);
+                Assert.That(joining, Is.Zero, "No triangle joins the jacket to the rest of the body.");
                 SetEverySubMesh(skinOnly, skinTriangles); SetEverySubMesh(coatOnly, coatTriangles);
                 separate.transform.SetParent(skin.transform, false);
                 var coat = separate.AddComponent<SkinnedMeshRenderer>();

@@ -22,7 +22,7 @@ namespace Gamesim.Uma
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(100)]
-    internal sealed class UmaBodyTint : MonoBehaviour
+    internal sealed class UmaBodyTint : MonoBehaviour, INecklineHairSource
     {
         /// <summary>
         /// Shared-colour names a clothing recipe may expose for its main fabric. UMA's shipped
@@ -304,8 +304,38 @@ namespace Gamesim.Uma
             using (StandingPose())
             {
                 if (growing) ProceduralHair.Grow(gameObject, grownHair, hair, skin);
-                if (dressing) ProceduralAccessories.DressOnRenderers(gameObject, accessories, avatar.umaData.GetRenderers());
+                if (dressing) ProceduralAccessories.DressOnRenderers(gameObject, accessories,
+                    avatar != null && avatar.umaData != null ? avatar.umaData.GetRenderers() : null);
             }
+        }
+
+        // Hair and cloth can share the same renderer, material and shoulder bones. UMA records the
+        // generated vertex range of every slot. Use the worn Hair recipe's slot ids and the actual
+        // hair-card overlays to remove only those faces from necklace support.
+        public bool[] HairVertices(SkinnedMeshRenderer layer)
+        {
+            var data = avatar != null ? avatar.umaData : null;
+            var materials = data?.generatedMaterials?.materials;
+            var renderers = data != null ? data.GetRenderers() : null;
+            if (materials == null || renderers == null || layer.sharedMesh == null) return null;
+            int index = System.Array.IndexOf(renderers, layer);
+            if (index < 0) return null;
+            var recipe = avatar.GetWardrobeItem("Hair");
+            var hairSlots = recipe != null ? recipe.PackedLoad()?.slotsV3 : null;
+            bool[] hair = null;
+            foreach (var material in materials)
+            foreach (var fragment in material.materialFragments)
+            {
+                var slot = fragment.slotData;
+                if (slot?.asset?.meshData == null || slot.skinnedMeshRenderer != index) continue;
+                bool fromHair = hairSlots != null && System.Array.Exists(hairSlots, s => s != null && s.id == slot.slotName);
+                if (!fromHair && !slot.GetOverlayList().Exists(o => o != null && IsHairCard(o))) continue;
+                int start = slot.vertexOffset, end = start + slot.asset.meshData.vertexCount;
+                if (start < 0 || end > layer.sharedMesh.vertexCount) continue;
+                hair ??= new bool[layer.sharedMesh.vertexCount];
+                for (int i = start; i < end; i++) hair[i] = true;
+            }
+            return hair;
         }
 
         /// <summary>

@@ -50,7 +50,6 @@ namespace Gamesim.Presentation
         public Vector3[] Collar;
         // Drawn skin and clothing in the body's axes, used only when fitting a necklace.
         private Vector3[] necklineFaces;
-        public bool HasNeckline => necklineFaces != null && necklineFaces.Length > 0;
         public Vector3 Neck, Chest, LeftShoulder, RightShoulder;
         public bool HasTorso;
 
@@ -216,7 +215,9 @@ namespace Gamesim.Presentation
         /// <summary>Reads a built body's head. Null when it has no humanoid head, or no readable skinned mesh on it.</summary>
         public static HeadScan Read(GameObject body) => ReadBody(body, null);
 
-        public static HeadScan ReadWithNeckline(GameObject body, SkinnedMeshRenderer[] wornRenderers)
+        /// <summary>Reads the head and the visible skin and clothing around its neck in upright body axes.</summary>
+        public static HeadScan ReadWithNeckline(GameObject body, SkinnedMeshRenderer[] wornRenderers,
+            Func<SkinnedMeshRenderer, bool[]> hairVertices)
         {
             if (body == null) return null;
             if (wornRenderers == null)
@@ -236,12 +237,11 @@ namespace Gamesim.Presentation
                 }
                 if (excluded.Count != 0) wornRenderers = Array.FindAll(wornRenderers, r => !excluded.Contains(r));
             }
-            // A hidden body can still be fitted with headwear and eyewear, as before. Without
-            // drawn support the necklace waits for the visible body's next refit.
-            return ReadBody(body, wornRenderers);
+            return ReadBody(body, wornRenderers, hairVertices);
         }
 
-        private static HeadScan ReadBody(GameObject body, SkinnedMeshRenderer[] wornRenderers)
+        private static HeadScan ReadBody(GameObject body, SkinnedMeshRenderer[] wornRenderers,
+            Func<SkinnedMeshRenderer, bool[]> hairVertices = null)
         {
             if (body == null) return null;
             var animator = body.GetComponentInChildren<Animator>();
@@ -423,8 +423,9 @@ namespace Gamesim.Presentation
                     foreach (var layer in wornRenderers)
                     {
                         if (layer == null || !Drawn(layer) || layer.GetComponent<GrownPiece>() != null) continue;
-                        if (layer == renderer) upright.AddNeckline(layer, raw, onHead, faces);
-                        else upright.AddWornLayer(layer, faces);
+                        var hair = hairVertices?.Invoke(layer);
+                        if (layer == renderer) upright.AddNeckline(layer, raw, onHead, hair, faces);
+                        else upright.AddWornLayer(layer, hair, faces);
                     }
                     upright.necklineFaces = faces.ToArray();
                 }
@@ -436,7 +437,7 @@ namespace Gamesim.Presentation
             layer != null && layer.enabled && !layer.forceRenderingOff && layer.gameObject.activeInHierarchy
             && layer.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
 
-        private void AddWornLayer(SkinnedMeshRenderer layer, List<Vector3> faces)
+        private void AddWornLayer(SkinnedMeshRenderer layer, bool[] hair, List<Vector3> faces)
         {
             var mesh = layer.sharedMesh;
             if (mesh == null || !mesh.isReadable) return;
@@ -450,17 +451,17 @@ namespace Gamesim.Presentation
             try
             {
                 layer.BakeMesh(baked, true);
-                AddNeckline(layer, baked.vertices, onHead, faces);
+                AddNeckline(layer, baked.vertices, onHead, hair, faces);
             }
             finally { GrownPiece.Dispose(baked); }
         }
 
-        private void AddNeckline(SkinnedMeshRenderer layer, Vector3[] points, bool[] onHead, List<Vector3> faces)
+        private void AddNeckline(SkinnedMeshRenderer layer, Vector3[] baked, bool[] onHead, bool[] hair, List<Vector3> faces)
         {
             var mesh = layer.sharedMesh;
             var materials = layer.sharedMaterials;
             var fromMesh = FrameToWorld.inverse * Matrix4x4.TRS(layer.transform.position, layer.transform.rotation, Vector3.one);
-            for (int i = 0; i < points.Length; i++) points[i] = fromMesh.MultiplyPoint3x4(points[i]);
+            var points = Array.ConvertAll(baked, fromMesh.MultiplyPoint3x4);
             var indices = new List<int>();
             var region = new Bounds(Neck - Vector3.up * .045f, new Vector3(.48f, .25f, .48f));
             for (int s = 0; s < mesh.subMeshCount && s < materials.Length; s++)
@@ -470,6 +471,7 @@ namespace Gamesim.Presentation
                 for (int i = 0; i + 2 < indices.Count; i += 3)
                 {
                     int ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
+                    if (hair != null && (hair[ia] || hair[ib] || hair[ic])) continue;
                     if (onHead[ia] && onHead[ib] && onHead[ic]) continue;
                     var a = points[ia]; var b = points[ib]; var c = points[ic];
                     var bounds = new Bounds(a, Vector3.zero);

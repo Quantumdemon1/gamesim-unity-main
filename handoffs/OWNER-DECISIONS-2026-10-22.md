@@ -98,9 +98,20 @@ makes sense."
   protocol and in the pacing and balance measurements.
 - It is not a deadline on test-suite processes. The audited pipeline's per-suite deadlines stand,
   and the 2,700-second zero-grace rule on native test runs is withdrawn. If the owner meant test
-  runs, this item is corrected.
+  runs, this item is corrected. (Corrected: test batches have a 45-minute limit too, by a separate
+  ruling, so the 2,700-second rule stands. See section 7.)
 - **2026-11-17 (owner):** "E1 should measure the whole season, 45 minutes for 8 players." `PLAYTEST_PROTOCOL.md` E1
   and `ACCEPTANCE_MATRIX.md` now time a whole season, and the old 30–45 minutes per episode is withdrawn.
+
+## 7. Later rulings, written down here on 25 December 2026
+
+- **No test batch over 45 minutes (owner, 7 November).** Asked about a Unity session that ran past 45
+  minutes, the owner ruled that it cannot close a qualification gate
+  (`Assets/Plans/B9-BALANCE-PLAN.md`, "The owner's calls (2026-11-07)"). So a suite runs in batches of
+  under 45 minutes. Delegated call: a complete set of short batches counts as the full run.
+- **Open questions are decided without asking (owner, 25 December).** The owner asked for the questions
+  still open in the plans to be decided for them, and gave the go-ahead. The calls are in
+  `REMAINING-WORK-2026-12-25.md`, "Calls made for the owner". Any of them can be overruled.
 
 ## Standing decisions, unchanged (15-17 Oct)
 

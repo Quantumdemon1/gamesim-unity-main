@@ -150,9 +150,9 @@ namespace Gamesim.Presentation
             replace?.Invoke();
         }
 
-        private void BuildReplaceCard(RectTransform scrim)
+        private void BuildReplaceCard(RectTransform screen)
         {
-            var dim = HudPrimitives.Fill(ReplaceCardName, scrim, new Color(0f, 0f, 0f, .62f), 1);
+            var dim = HudPrimitives.Fill(ReplaceCardName, screen, new Color(0f, 0f, 0f, .62f), 1);
             Stretch(dim);
             dim.GetComponent<Image>().raycastTarget = true;
             const float width = 700f, height = 290f;
@@ -166,13 +166,15 @@ namespace Gamesim.Presentation
             Words(card, CreatorSteps.ReplaceWarning, 16f, UiTheme.Muted, new Rect(32f, 116f, width - 64f, 48f), name: "Replace warning")
                 .textWrappingMode = TextWrappingModes.Normal;
             // The safe answer at the right, where the way on stands, with the focus; replacing is the
-            // red one: it throws the draft's unsaved changes away.
+            // red one: it throws the draft's unsaved changes away. The safe one is built first: a click
+            // beside the card clears the selection, and the HUD then takes the first control it finds.
             const float buttonWidth = 260f, buttonHeight = 64f;
-            var replace = Pill(card, CreatorSteps.ReplaceCaption, new Rect(32f, height - buttonHeight - 28f, buttonWidth, buttonHeight), Tone.Danger, ReplaceDraft, size: 18f);
-            replace.name = CreatorSteps.ReplaceCaption;
             var keep = Pill(card, CreatorSteps.KeepCaption, new Rect(width - 32f - buttonWidth, height - buttonHeight - 28f, buttonWidth, buttonHeight), Tone.Secondary, KeepDraft, size: 18f);
             keep.name = CreatorSteps.KeepCaption;
-            // The keyboard and the pad stay on the card while it asks.
+            var replace = Pill(card, CreatorSteps.ReplaceCaption, new Rect(32f, height - buttonHeight - 28f, buttonWidth, buttonHeight), Tone.Danger, ReplaceDraft, size: 18f);
+            replace.name = CreatorSteps.ReplaceCaption;
+            // The keyboard and the pad stay on the card while it asks: the form is switched off behind it (RebuildForm),
+            // and the HUD's ring goes round what is left. These two stand where no HUD draws the ring.
             replace.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = keep };
             keep.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = replace };
         }

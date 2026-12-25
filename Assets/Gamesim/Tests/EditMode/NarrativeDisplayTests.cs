@@ -108,6 +108,66 @@ namespace Gamesim.Tests.EditMode
             Assert.That(NarrativeDisplay.Render(Cast("he/him"), line), Is.EqualTo(line));
         }
 
+        /// <summary>The opinions a game talk that lands is told, which the engine writes after "they" whoever is speaking.</summary>
+        [TestCase("he/him", "he", "feels", "does", "is")]
+        [TestCase("she/her", "she", "feels", "does", "is")]
+        [TestCase("they/them", "they", "feel", "do", "are")]
+        [TestCase(null, "they", "feel", "do", "are")]
+        public void AnOpinionToldInAGameTalkAgreesWithWhoSaidIt(string pronouns, string they, string feels, string does, string be)
+        {
+            var state = Cast(pronouns);
+            const string told = "Alex Chen opened up about the game: ";
+            foreach (var (saved, shown) in new[]
+            {
+                ("they feels solid with Quinn Martinez.", they + " " + feels + " solid with Quinn Martinez."),
+                ("they does not trust Quinn Martinez.", they + " " + does + " not trust Quinn Martinez."),
+                ("they is still weighing up Quinn Martinez.", they + " " + be + " still weighing up Quinn Martinez."),
+            })
+            {
+                Assert.That(NarrativeDisplay.Render(state, told + saved), Is.EqualTo(told + shown));
+                Assert.That(NarrativeDisplay.Render(state, told + shown), Is.EqualTo(told + shown), "Reading a display line twice is stable.");
+            }
+            string unknown = told + "they is still weighing up Somebody Else.";
+            Assert.That(NarrativeDisplay.Render(state, unknown), Is.EqualTo(unknown), "A name the cast does not hold is never guessed.");
+        }
+
+        /// <summary>
+        /// Every sentence the engine writes about a promise or a deal, for every kind there is: no code name and no "a" before a
+        /// vowel reaches the player. The saved text stays as it is; other readers rebuild it to find their line.
+        /// </summary>
+        [Test]
+        public void PromisesAndDealsAreSaidInWords()
+        {
+            var state = Cast("he/him");
+            foreach (PromiseKind kind in System.Enum.GetValues(typeof(PromiseKind)))
+                foreach (string saved in new[]
+                {
+                    "You promised " + kind + " to Alex Chen.", "I promised " + kind + " to Alex Chen.", "Alex Chen promised you " + kind + ".",
+                    "Made me a " + kind + " promise.", "Alex Chen broke a " + kind + " promise.", "You fulfilled a " + kind + " promise.",
+                })
+                {
+                    string shown = NarrativeDisplay.Render(state, saved);
+                    Assert.That(shown, Does.Not.Match("[a-z][A-Z]").And.Not.Match("\\b" + kind + "\\b").And.Not.Match("\\ba [aeiou]"), saved + " is shown as: " + shown);
+                    Assert.That(shown, Does.EndWith("."));
+                    Assert.That(NarrativeDisplay.Render(state, shown), Is.EqualTo(shown), "Reading a display line twice is stable.");
+                    Assert.That(NarrativeDisplay.Render(state, InformationShareChoice.ReceiptPrefix + saved), Is.EqualTo(InformationShareChoice.ReceiptPrefix + shown),
+                        "And the same when the player passes it on.");
+                }
+            foreach (var type in typeof(DealKind).GetFields().Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue()))
+            {
+                string title = DealKind.Title(type).ToLowerInvariant();
+                foreach (string saved in new[] { "Alex Chen agreed a " + title + ".", "I accepted a " + title + " from Alex Chen.", "Alex Chen broke a " + title + " with You." })
+                    Assert.That(NarrativeDisplay.Render(state, saved), Does.Not.Match("\\ba [aeiou]"), type);
+            }
+            Assert.That(NarrativeDisplay.Render(state, "You promised FinalTwo to Alex Chen."), Is.EqualTo("You promised a final two to Alex Chen."));
+            Assert.That(NarrativeDisplay.Render(state, "Alex Chen broke a FinalTwo promise."), Is.EqualTo("Alex Chen broke a final two promise."));
+            Assert.That(NarrativeDisplay.Render(state, "Alex Chen turned down a information sharing. “I don't think I can trust you with that.”"),
+                Is.EqualTo("Alex Chen turned down an information-sharing deal. “I don't think I can trust you with that.”"));
+            Assert.That(NarrativeDisplay.Render(state, "Can Alex Chen Keep a Secret?. A houseguest trusts you with something."),
+                Is.EqualTo("Can Alex Chen Keep a Secret? A houseguest trusts you with something."));
+            Assert.That(NarrativeDisplay.Render(state, "It Was Fake?."), Is.EqualTo("It Was Fake?"), "Nor where the title is the whole line.");
+        }
+
         [Test]
         public void NullAndEmptyInputAndMissingStateAreSafe()
         {

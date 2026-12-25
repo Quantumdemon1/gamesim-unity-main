@@ -81,10 +81,16 @@ namespace Gamesim.Tests.PlayMode
             foreach (var name in new[] { "bb_set_comp_backdrop", HousePublicDisplays.YardName, "bb_set_entrancearch", "bb_set_lighttower", "bb_set_studiocam" })
                 Assert.That(pieces.Where(node => CompetitionYardPieces.Stem(node.name) == name).SelectMany(node => node.GetComponentsInChildren<Renderer>(true)).Any(Drawn),
                     Is.True, name + " is drawn " + when + ".");
+            Assert.That(pieces.SelectMany(node => node.GetComponentsInChildren<Renderer>(true)).Where(renderer => renderer.forceRenderingOff),
+                Is.Empty, "No lettering is left undrawn for the next competition " + when + ".");
         }
 
-        /// <summary>A competition's set: every piece put away in everyday life stands again, the lanes and gates drawn.</summary>
-        private void AssertDeployedYard(string kind, string when)
+        /// <summary>
+        /// A competition's set: every piece put away in everyday life stands again, the lanes and gates drawn. The course's
+        /// "HOH COMPETITION" lettering is drawn for a Head of Household competition and not for a <paramref name="veto"/>; the
+        /// lettering beside it, which names no competition, is drawn for both.
+        /// </summary>
+        private void AssertDeployedYard(string kind, string when, bool veto = false)
         {
             Assert.That(director.CompetitionYardDeployed, Is.True, "The course is deployed " + when + ".");
             Assert.That(director.CompetitionYardKind, Is.EqualTo(kind));
@@ -95,6 +101,13 @@ namespace Gamesim.Tests.PlayMode
             foreach (var name in new[] { "bb_set_comp_lane", "bb_set_comp_gate" })
                 Assert.That(pieces.Where(node => CompetitionYardPieces.Stem(node.name) == name)
                     .Count(node => node.GetComponentsInChildren<Renderer>(true).Any(Drawn)), Is.EqualTo(3), "Every " + name + " is drawn " + when + ".");
+            foreach (var (name, undrawn) in new[] { (CompetitionYardPieces.HeadOfHouseholdSign, veto), ("bb_set_sign_pillars", false) })
+            {
+                var letters = pieces.Where(node => CompetitionYardPieces.Stem(node.name) == name).SelectMany(node => node.GetComponentsInChildren<Renderer>(true)).ToList();
+                Assert.That(letters, Is.Not.Empty, "The course carries " + name + " " + when + ".");
+                Assert.That(letters.Select(renderer => renderer.forceRenderingOff), Is.All.EqualTo(undrawn),
+                    name + (undrawn ? " is not drawn for a veto " : " is drawn ") + when + ".");
+            }
         }
 
         [UnityTest, Timeout(120000)]

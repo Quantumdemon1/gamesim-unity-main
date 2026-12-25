@@ -15,8 +15,8 @@ namespace Gamesim.Tests.PlayMode
 {
     /// <summary>
     /// The cast screen's conversation preview (DIALOGUE-PLAN D1): a chip in the footer, off whenever the screen opens,
-    /// that starts the next season on the pinned dialogue rules - 2, D2's vote-word conversation, since the chip moved
-    /// from D1's pilot, rules 1 - and nothing else. Driven through the
+    /// that starts the next season on the pinned dialogue rules - 4 (<see cref="DialogueRules.Offered"/>), since D5c moved
+    /// the chip - and nothing else. Driven through the
     /// screen's own controls: the mouse's press, the keyboard's and the pad's ring, and the creator's start; and laid out
     /// at the three text sizes on 16:9, 4:3 and 21:9, inside the footer's two fixed heights, every label set at thirteen
     /// or more in a box 1.3 times its type and drawing its words.
@@ -154,8 +154,9 @@ namespace Gamesim.Tests.PlayMode
         {
             // The words this fit is measured for (owner, 2026-10-25: never lose the plea). The On line said the plea waits while
             // a house moment is open; the desperate plea is now the one-click plea then, so the line says that instead.
+            // Since the chip writes dialogue rules 4 the veto's own talks are the preview's too, so the line names them.
             Assert.That(CastSelect.ConversationPreviewOnLine,
-                Is.EqualTo("On for this season: a desperate plea becomes a short talk when the house is free, and one click when not."));
+                Is.EqualTo("On for this season: desperate pleas and veto questions are short talks; a plea is one click if the house is busy."));
             Assert.That(CastSelect.ConversationPreviewOffLine, Is.EqualTo("Off. A desperate plea is one click, as in every season."));
             yield return OpenCastScreen();
             var screen = CastScreen();

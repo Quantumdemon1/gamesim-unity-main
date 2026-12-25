@@ -26,6 +26,8 @@ namespace Gamesim.Episode
                             AskYourWordsName = "Ask your words", AskReplyName = "Ask their reply";
         /// <summary>The name of the line a reply card's page shows once it is answered: the answer's own log line (slice 4a).</summary>
         public const string AskOutcomeName = "Ask outcome";
+        /// <summary>The name of each line under it for what the answer brought: an opinion said back, a deal struck or turned down, a price put on it.</summary>
+        public const string AskPayoffName = "Ask payoff";
         /// <summary>What a reply card's page says when the card went before any answer (slice 4a).</summary>
         public const string AskCardGoneLine = "They've moved on.";
         /// <summary>
@@ -47,13 +49,16 @@ namespace Gamesim.Episode
         public static string AskCardRaisedEyebrow(string first) => (first ?? "").ToUpperInvariant() + " WANTS A WORD";
 
         /// <summary>
-        /// A reply card's page once the player has answered it on the card (slice 4a): the eyebrow, then the answer's own
-        /// log line - what the season keeps of it. The owner draws the way back to the house under it.
+        /// A reply card's page once the player has answered it on the card (slice 4a): the eyebrow, the answer's own log
+        /// line - what the season keeps of it - and a line for each thing it brought. The owner draws the way back to the
+        /// house under it.
         /// </summary>
-        public void AskOutcome(string line)
+        public void AskOutcome(string line, System.Collections.Generic.IList<string> payoff = null)
         {
             Eyebrow(AskDirectEyebrow, Accent);
             NamedParagraph(AskOutcomeName, line ?? "");
+            if (payoff == null) return;
+            foreach (var brought in payoff) NamedParagraph(AskPayoffName, brought);
         }
 
         /// <summary>

@@ -822,7 +822,7 @@ namespace Gamesim.Episode
             // The finale's commit says the season is complete (UI-UX-PASS-PLAN decision 13); the
             // engine's "Gamesim winner: X!" stays as logged, and the page says who won.
             if (visible.kind == "winner") return SeasonCompleteToast;
-            return visible.kind == "phase" ? PhaseLine(visible.phase, visible.week) : StoryText.Log(state, visible);
+            return visible.kind == "phase" ? PhaseLine(visible.phase, visible.week) : NarrativeDisplay.Render(state, StoryText.Log(state, visible));
         }
 
         /// <summary>
@@ -1376,7 +1376,7 @@ namespace Gamesim.Episode
             RenderDiaryRecord(state);
             // The player's memories as they may know them: one that tells a ballot the reveal kept
             // private waits for the ballot (KnownBallots.PlayerMemories; decision 4).
-            foreach (var memory in KnownBallots.PlayerMemories(state)) hud.Paragraph("Week " + memory.week + ": " + MemoryWords.Said(state, memory));
+            foreach (var memory in KnownBallots.PlayerMemories(state)) hud.Paragraph("Week " + memory.week + ": " + NarrativeDisplay.Render(state, MemoryWords.Said(state, memory)));
             RenderStorySoFar(state);
         }
 

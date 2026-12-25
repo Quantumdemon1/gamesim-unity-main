@@ -109,6 +109,77 @@ namespace Gamesim.Tests.PlayMode
                 after.Find(evicted).name, darkened, lit));
         }
 
+        /// <summary>
+        /// A season started from the menu goes into the house the menu already showed, whose wall was
+        /// bound to the season behind it: the wall hangs the new season's cast, every one of them lit,
+        /// and the one's after that, whether it shares anybody with the last or not.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator MemoryWall_ASeasonStartedInTheSameHouseHangsItsOwnCast()
+        {
+            var wall = SceneComponents<MemoryWall>().Single();
+            yield return null;
+            var last = director.Snapshot;
+            AssertTheWallHangs(wall, last);
+            foreach (var choice in new[]
+            {
+                new SeasonBuilder.Choice { Roster = CastTemplates.Roster.AllStars, HouseSize = 8 },
+                new SeasonBuilder.Choice { HouseSize = 12 },
+            })
+            {
+                director.StartSeason(choice);
+                yield return Frames(2);
+                var state = director.Snapshot;
+                Assert.That(state.sessionId, Is.Not.EqualTo(last.sessionId));
+                Assert.That(SceneComponents<MemoryWall>().Single(), Is.SameAs(wall), "The same house, and the same wall.");
+                AssertTheWallHangs(wall, state);
+                foreach (var gone in last.contestants.Where(actor => state.Find(actor.id) == null))
+                    Assert.That(wall.FrameFor(gone.id), Is.Null, gone.name + " was the last season's.");
+                last = state;
+            }
+        }
+
+        /// <summary>A frame of their own for everybody in the cast, on the wall, and lit while they are in the game.</summary>
+        private static void AssertTheWallHangs(MemoryWall wall, EpisodeState state)
+        {
+            var hung = state.contestants.Select(actor => (Actor: actor, Frame: wall.FrameFor(actor.id))).ToArray();
+            foreach (var (actor, frame) in hung)
+            {
+                Assert.That(frame, Is.Not.Null, actor.name + " has a frame.");
+                Assert.That(frame.gameObject.activeSelf, Is.True, actor.name + "'s frame is on the wall.");
+                if (actor.status == ContestantStatus.Active) Assert.That(Brightness(frame), Is.GreaterThan(.9f), actor.name + "'s frame is lit.");
+            }
+            Assert.That(hung.Select(row => row.Frame).Distinct().Count(), Is.EqualTo(hung.Length), "One frame each.");
+        }
+
+        /// <summary>
+        /// The winner is committed before the first vote is read, and neither finalist was voted out:
+        /// both frames stay lit and alike, so the wall is not dark at the end and does not say who won.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator MemoryWall_TheTwoFinalistsStayLitOnceTheSeasonIsWon()
+        {
+            HoldTheHouseForTheFixture();
+            yield return InstallFinaleFixture(true);
+            var fixture = director.Snapshot;
+            for (int guard = 0; guard < 60 && fixture.phase != EpisodePhase.Finished; guard++)
+            {
+                var result = director.Submit(NextCommand(fixture));
+                Assert.That(result.accepted, Is.True, result.reason);
+                yield return null;
+                fixture = director.Snapshot;
+            }
+            Assert.That(fixture.phase, Is.EqualTo(EpisodePhase.Finished));
+            var wall = SceneComponents<MemoryWall>().Single();
+            float winner = Brightness(wall.FrameFor(fixture.winnerId)), second = Brightness(wall.FrameFor(fixture.runnerUpId));
+            var jurors = fixture.contestants.Where(actor => actor.status == ContestantStatus.Jury).ToArray();
+            Assert.That(jurors, Is.Not.Empty);
+            Assert.That(winner, Is.GreaterThan(.9f), "The winner was never voted out.");
+            Assert.That(second, Is.EqualTo(winner).Within(.001f), "Nor was the runner-up, and the wall does not say which is which.");
+            foreach (var juror in jurors) Assert.That(Brightness(wall.FrameFor(juror.id)), Is.LessThan(winner - .2f), juror.name + " was.");
+            yield return SkipReveals();
+        }
+
         /// <summary>Logs the wall's projected size at the camera the player actually has.</summary>
         private void ReportWallLegibility(MemoryWall wall)
         {

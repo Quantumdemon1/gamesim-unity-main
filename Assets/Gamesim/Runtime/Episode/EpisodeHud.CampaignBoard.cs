@@ -1118,7 +1118,7 @@ namespace Gamesim.Episode
                 float top = y + i * rowHeight, left = pad;
                 if (EndScreenKit.Picture("Icon", card, PackArt.Pack8IconChat, "chat", Accent, new Vector2(pad + mark * .5f, -(top + 8.5f * s)), mark) != null)
                     left += mark + 8f * s;
-                var text = FixedText(card, intel[i].text, 12, Paper, new Vector2(left, -top), new Vector2(width - left - pad - when - 6f * s, 17f * s));
+                var text = FixedText(card, NarrativeDisplay.Render(state, intel[i].text), 12, Paper, new Vector2(left, -top), new Vector2(width - left - pad - when - 6f * s, 17f * s));
                 text.name = "Intel";
                 text.overflowMode = TextOverflowModes.Ellipsis;
                 AutoSize(text, 9);

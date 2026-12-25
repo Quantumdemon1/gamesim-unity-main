@@ -19,7 +19,9 @@ namespace Gamesim.Simulation
     /// at the finale for every reader but this one. The jury's ballots are not here: they are read
     /// live at the finale and stay named where they always were (decision 7).</para>
     ///
-    /// <para><b>The record.</b> The engine keeps no table of ballots. Each ballot's line goes to its
+    /// <para><b>The record.</b> A season on the unified vote keeps every reveal's ballots as they were
+    /// counted (<see cref="EpisodeState.unifiedVoteReveals"/>), and those are read first: its tapes are
+    /// whole however long it ran. A season from before has no table of ballots. Each ballot's line goes to its
     /// voter at the reveal ("Maya Hassan voted to evict Casey Wilson. …"; in the open on a save from
     /// before ballots went private), and the log keeps its last 256 lines, so a long season's early
     /// weeks may have rolled off it. Beside the lines the ledger keeps what places a ballot whatever
@@ -71,6 +73,8 @@ namespace Gamesim.Simulation
         /// <summary>Where a ballot on the tapes comes from. Every source is the ballot as cast; the word says only how the record still holds it.</summary>
         public static class Sources
         {
+            /// <summary>The reveal's own ballots, kept week by week (<see cref="EpisodeState.unifiedVoteReveals"/>).</summary>
+            public const string Kept = "kept";
             /// <summary>The ballot's own line, logged at the reveal.</summary>
             public const string Line = "line";
             /// <summary>A line the house heard: a save from before ballots went private, or a loyalty oath's breach announced.</summary>
@@ -250,6 +254,12 @@ namespace Gamesim.Simulation
                 if (string.IsNullOrEmpty(voterId) || placed.ContainsKey(voterId) || s.Find(voterId) == null || !week.nominees.Contains(targetId ?? "")) return;
                 placed[voterId] = new Row { voterId = voterId, targetId = targetId, source = source, tieBreak = voterId == week.hohId };
             }
+
+            // The reveal's own ballots, where the season keeps them: every one of the week, the tie-break among them.
+            var kept = s.unifiedVoteReveals?.LastOrDefault(frame => frame != null && frame.week == week.week)?.ballots;
+            if (kept != null)
+                foreach (var ballot in kept)
+                    if (ballot != null) Place(ballot.voterId, ballot.targetId, Sources.Kept);
 
             // The ballots' own lines, while the log still holds them: to the voter since ballots
             // went private, in the open on an older save.

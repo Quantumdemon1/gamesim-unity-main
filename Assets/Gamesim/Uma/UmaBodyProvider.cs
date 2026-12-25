@@ -102,7 +102,12 @@ namespace Gamesim.Uma
                     {
                         var catalog = (UmaAppearanceCatalog)Catalog;
                         var clothing = outfit.wardrobe.Where(item => AppearanceEditing.IsClothingResetSlot(item.slot)).ToArray();
-                        if (clothing.Length == preset.PreviousClothing.Count && clothing.All(item =>
+                        // No version of the look dyed the retired garment: a colour on it is the player's own, and it is worn.
+                        var retired = clothing.FirstOrDefault(item => item.slot == preset.RetiredClothingSlot);
+                        var dyes = AppearanceEditing.Find(catalog, retired?.itemId)?.ColorChannels ?? Array.Empty<string>();
+                        bool dyed = outfit.colors.Any(entry => entry.id == AppearanceEditing.FabricChannel(preset.RetiredClothingSlot)
+                            || dyes.Contains(entry.id));
+                        if (!dyed && clothing.Length == preset.PreviousClothing.Count && clothing.All(item =>
                             preset.PreviousClothing.TryGetValue(item.slot, out var recipe) && catalog.ResolveRecipeName(item.itemId) == recipe))
                         {
                             // The saved outfit is kept as it is; only the body leaves the tights off.

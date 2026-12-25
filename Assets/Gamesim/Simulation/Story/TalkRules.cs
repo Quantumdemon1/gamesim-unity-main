@@ -36,7 +36,7 @@ namespace Gamesim.Simulation
         /// </summary>
         public const int Romance = 3;
 
-        /// <summary>Slice S4: couples among the housemates.</summary>
+        /// <summary>Slice S4: couples among the housemates; also the house's reaction to the player's couple made public in the kitchen (Late Nights).</summary>
         public const int Couples = 4;
 
         /// <summary>Slice S5: housemates who come to talk, and the long tail.</summary>

@@ -86,7 +86,7 @@ namespace Gamesim.Presentation
             recap.relationships = Movements(state, week);
             recap.alliances = events.Where(e => e.kind == "alliance" && Seen(e)).Select(e => e.text).Take(LineLimit).ToList();
             recap.deals = events.Where(e => (e.kind == "deal" || e.kind == "deal-outcome") && Seen(e))
-                .Select(e => e.text).Take(LineLimit).ToList();
+                .Select(e => NarrativeDisplay.Render(state, e.text)).Take(LineLimit).ToList();
             recap.moments = Moments(state, events);
             // What happened to the house that week, and what the player did about it. The recap is
             // the only place a resolved situation is readable again once its screen has gone. A
@@ -304,7 +304,7 @@ namespace Gamesim.Presentation
             return events
                 .Where(e => kinds.Contains(e.kind))
                 .Where(e => (e.audienceIds.Count == 0 || e.audienceIds.Contains(state.playerId)) && !KnownBallots.TellsAnUnknownBallot(state, e))
-                .Select(e => StoryText.Log(state, e))
+                .Select(e => NarrativeDisplay.Render(state, StoryText.Log(state, e)))
                 .Distinct(StringComparer.Ordinal)
                 .Take(LineLimit).ToList();
         }

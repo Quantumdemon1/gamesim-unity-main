@@ -319,7 +319,7 @@ namespace Gamesim.Simulation
                 var source = Exact(events, "deal", npc.name + (answer.Accepted ? " agreed a " : " turned down a ")
                     + title + ". “" + said + "”");
                 if (source == null) continue;
-                string player = "Would you agree to a " + title + "?";
+                string player = NarrativeDisplay.Render(after, "Would you agree to a " + title + "?");
                 if (type == DealKind.VoteEvict || type == DealKind.VoteSave)
                 {
                     var subject = after.Find(command.secondTargetId);

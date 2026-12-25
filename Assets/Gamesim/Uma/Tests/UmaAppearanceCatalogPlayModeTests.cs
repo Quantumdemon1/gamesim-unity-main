@@ -56,6 +56,8 @@ namespace Gamesim.Uma.Tests
                 var changedTop = legacy.Clone();
                 var shirt = catalog.Items.First(item => item.Slot == "Chest" && item.StyleGroup == "top.tshirt" && item.Fits(fresh.bodyId));
                 AppearanceEditing.Outfit(changedTop).wardrobe.First(item => item.slot == "Chest").itemId = shirt.Id;
+                var dyedTights = legacy.Clone();
+                AppearanceEditing.SetFabric(dyedTights, "Legs", Color.red);
                 yield return CheckDressBuild(provider, parent, fresh, "dress_tennis_granit_Recipe", null);
                 yield return CheckDressBuild(provider, parent, legacy, "dress_tennis_granit_Recipe", null);
                 yield return CheckDressBuild(provider, parent, custom, "dress_tennis_granit_Recipe", "tights_purple_Recipe");
@@ -66,6 +68,7 @@ namespace Gamesim.Uma.Tests
                 yield return CheckDressBuild(provider, parent, fallback, "dress_tennis_granit_Recipe", null);
                 yield return CheckDressBuild(provider, parent, other, "dress_tennis_granit_Recipe", "tights_gray_Recipe");
                 yield return CheckDressBuild(provider, parent, changedTop, catalog.ResolveRecipeName(shirt.Id), "tights_gray_Recipe");
+                yield return CheckDressBuild(provider, parent, dyedTights, "dress_tennis_granit_Recipe", "tights_gray_Recipe");
             }
             finally
             {

@@ -75,18 +75,28 @@ namespace Gamesim.Persistence
             }
         }
 
+        /// <summary>How <see cref="TryLoad"/>'s message starts for a save another program is holding (<see cref="InUse"/>).</summary>
+        public const string InUseLead = "Your save is in use by another program";
+
+        /// <summary>
+        /// Reads and validates the slot's save. Refused for what it holds, or missing, the message offers the backup
+        /// where there is a good one. Held by another program, it does not: that save may be perfectly good, the backup
+        /// is the save before it, and looking again is the answer.
+        /// </summary>
         public bool TryLoad(out EpisodeState state, out string message)
         {
             lock (gate)
             {
                 // The bytes this read validated are the ones remembered; a failed read leaves none.
-                if (TryRead(path, null, out state, out message, out _, out proven))
+                if (TryRead(path, null, out state, out message, out var unopened, out proven))
                 {
                     message = "Local episode loaded and validated." + (string.IsNullOrEmpty(message) ? "" : " " + message);
                     return true;
                 }
 
-                if (TryRead(BackupPath, out _, out _))
+                if (InUse(unopened))
+                    message = InUseLead + " " + SaveJson.Explain(unopened) + ". Wait a moment, then choose Go back to the last save.";
+                else if (TryRead(BackupPath, out _, out _))
                     message += " A validated backup is available; choose Recover backup to restore it.";
                 return false;
             }

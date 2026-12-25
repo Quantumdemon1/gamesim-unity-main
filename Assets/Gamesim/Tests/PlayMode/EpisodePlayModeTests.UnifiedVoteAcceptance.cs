@@ -112,7 +112,7 @@ namespace Gamesim.Tests.PlayMode
             director.ShowNotebookSection(EpisodeDirector.NotebookSection.Story);
             yield return Frames(2);
             Canvas.ForceUpdateCanvases();
-            Assert.That(VisibleLines().Any(line => line.Contains(owner.text)), Is.True, "The story reads the actual owner line.");
+            Assert.That(VisibleLines().Any(line => line.Contains(EpisodeDirector.EventLine(state, owner))), Is.True, "The story reads the actual owner line, its promise in words.");
             Assert.That(VisibleLines().Any(line => line.Contains(proof.SuppressedDealLine)), Is.False);
             if (Application.isBatchMode) yield return CaptureFraming("unified-vote-v8-owner-line", settle: false);
             UvEquivalent(state, director.Snapshot);

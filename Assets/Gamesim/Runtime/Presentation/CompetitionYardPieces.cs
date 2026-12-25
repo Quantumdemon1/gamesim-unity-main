@@ -50,6 +50,9 @@ namespace Gamesim.Presentation
         /// <summary>The stacks: three neon pegs of rings the owner calls the tower of Hanoi.</summary>
         public const string Stack = "bb_set_comp_stack";
 
+        /// <summary>The course's "HOH COMPETITION" lettering over the backdrop: not drawn while a veto is played or staged.</summary>
+        public const string HeadOfHouseholdSign = "bb_set_sign_hoh";
+
         /// <summary>The podiums' name stem, for the authored "(set)" models and the box blocks they stand on.</summary>
         public const string Podium = "Competition podium";
 
@@ -68,7 +71,7 @@ namespace Gamesim.Presentation
                 "The lanes' finish markings go with the lanes."),
             new Piece("bb_set_comp_gate", "Set Pieces/Competition course", 3, Everyday.PutAway, false,
                 "The neon gates at the head of the lanes: course equipment."),
-            new Piece("bb_set_sign_hoh", "Set Pieces/Competition course", 1, Everyday.PutAway, false,
+            new Piece(HeadOfHouseholdSign, "Set Pieces/Competition course", 1, Everyday.PutAway, false,
                 "Competition lettering (HOH) over the backdrop."),
             new Piece("bb_set_sign_pillars", "Set Pieces/Competition course", 1, Everyday.PutAway, false,
                 "Competition lettering beside it."),

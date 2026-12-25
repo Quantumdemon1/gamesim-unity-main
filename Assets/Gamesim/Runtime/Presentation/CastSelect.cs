@@ -1495,8 +1495,11 @@ namespace Gamesim.Presentation
         public const string ConversationPreviewLineName = "Conversation preview line";
         /// <summary>
         /// What the preview changes, and only what is true of it (DIALOGUE-PLAN D1 and §5.5). The nominee's
-        /// desperate plea becomes a short conversation, opened for the plea's one action; since the chip moved to
-        /// dialogue rules 2 (DialogueRules.Offered), D2's vote-word conversation. The line claims no odds: citing
+        /// desperate plea becomes a short conversation, opened for the plea's one action. Since the chip moved to
+        /// dialogue rules 4 (DialogueRules.Offered) so do the plea to the veto holder and the question a nominee
+        /// puts to a veto player, with the promise it can end in: the line's "veto questions". The conversation a
+        /// nominee has on the house and the time a talk wins or loses are said where they happen, not here. The
+        /// line claims no odds: citing
         /// a fact the player holds (the voter's word, their public rescue or a lie the reveal caught) makes the
         /// final plea the strategic plea's roll, not the desperate one's. And the plea is never lost (owner,
         /// 2026-10-25: "Never lose the plea"): while the conversation cannot start - a house moment waiting on an
@@ -1505,11 +1508,10 @@ namespace Gamesim.Presentation
         /// without the preview makes (DialogueRules.PleaWithoutConversation), and the talk is offered again
         /// whenever CanStart accepts. The two captions and both lines are the owner's to reword (DIALOGUE-PLAN).
         /// The season keeps the choice once started. In Inter at thirteen the On line sets in two lines of the
-        /// wide line's 364 (still two at 340, so a word wrapped early costs no third), and in one line of the
-        /// narrow footer: 651 wide.
+        /// wide line's 364 (still two at 339), and in one line of the narrow footer: 673 wide.
         /// </summary>
         public const string ConversationPreviewOffLine = "Off. A desperate plea is one click, as in every season.";
-        public const string ConversationPreviewOnLine = "On for this season: a desperate plea becomes a short talk when the house is free, and one click when not.";
+        public const string ConversationPreviewOnLine = "On for this season: desperate pleas and veto questions are short talks; a plea is one click if the house is busy.";
         /// <summary>The wide footer's last row: the footnote, the chip and its line.</summary>
         private const float ConversationPreviewRowHeight = 40f;
 

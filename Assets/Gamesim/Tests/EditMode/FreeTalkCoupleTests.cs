@@ -122,6 +122,51 @@ namespace Gamesim.Tests.EditMode
             }
         }
 
+        /// <summary>
+        /// The story's own way to go public: Late Nights brings the couple to the kitchen once two others know. Owned or let
+        /// lie, the house knows, and from talk level 4 the same two third housemates have their word as when it goes public
+        /// by itself. A season keeps the level it started on, so one on level 3 plays on as it did.
+        /// </summary>
+        [TestCase("own-it", TalkRules.Couples)]
+        [TestCase("say-nothing", TalkRules.Couples)]
+        [TestCase("own-it", TalkRules.Romance)]
+        [TestCase("say-nothing", TalkRules.Romance)]
+        public void FromLevelFourACoupleMadePublicInTheKitchenGetsTheSameTwoReactions(string answer, int level)
+        {
+            using (RomanceOnly())
+            {
+                var engine = Couple(out string npc);
+                var s = engine.Snapshot;
+                Assert.That(s.storylines.Any(x => x.templateId == "late-nights"), Is.True, "The control: Late Nights runs on this couple.");
+                foreach (var third in s.Active.Where(x => !x.isPlayer && x.id != npc).Take(2)) Knowledge.AddKnower(s, CoupleFact(s, npc), third.id);
+                engine = new EpisodeEngine(s);
+                HouseEventState Scene(EpisodeState x) => x.houseEvents.FirstOrDefault(e => e.IsStory && !e.resolved && e.choices.Any(c => c.optionId == "own-it"));
+                FreeTalkFixture.WalkUntil(engine, x => Scene(x) != null);
+                s = engine.Snapshot;
+                s.story.talkRules = level;
+                engine = new EpisodeEngine(s);
+                Assert.That(CoupleFact(s, npc).visibility, Is.Not.EqualTo(FactVisibility.Public), "The control: not public yet,");
+                Assert.That(FreeTalk.Contact(s, npc).coupleAnchors, Is.LessThan(TalkRomance.PublicAfterAnchors), "nor about to go public by itself.");
+                Assert.That(s.story.contacts.Any(c => c.talkFlags.Contains(TalkRules.CoupleTalk)), Is.False);
+
+                var command = EpisodeEngineTests.Command(s, EpisodeCommandKind.ProgressStoryline);
+                command.targetId = Scene(s).id; command.secondTargetId = answer;
+                var result = engine.Apply(command);
+                Assert.That(result.accepted, Is.True, result.reason);
+                Assert.That(CoupleFact(result.state, npc).visibility, Is.EqualTo(FactVisibility.Public));
+                Assert.That(result.state.randomState, Is.EqualTo(s.randomState), "Nothing drawn.");
+                var reacting = result.state.story.contacts.Where(c => c.talkFlags.Contains(TalkRules.CoupleTalk)).Select(c => c.npcId).ToList();
+                FreeTalkS3Fixture.ValidAndReloads(result.state, "public in the kitchen");
+                if (level < TalkRules.Couples)
+                {
+                    Assert.That(reacting, Is.Empty, "Nobody is given a word a level-3 season never gave them.");
+                    return;
+                }
+                Assert.That(reacting, Has.Count.EqualTo(2).And.No.Member(npc));
+                Assert.That(FreeTalk.Offer(result.state, reacting[0]).Talk?.Kind, Is.EqualTo(TalkKind.Reaction));
+            }
+        }
+
         [Test]
         public void EndingItKindlyCostsThreeBothWaysClosesRomanceForTheSeasonAndAnExTalkIsDueForTwoWeeks()
         {

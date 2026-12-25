@@ -21,7 +21,8 @@ namespace Gamesim.Presentation
     /// <para>Frames are bound by index against the committed cast order, which is stable for the
     /// life of a season — the engine appends to <c>contestants</c> and never reorders it, and
     /// eviction changes status rather than membership. Binding by position on the wall instead would
-    /// reshuffle the photographs every time somebody left.</para>
+    /// reshuffle the photographs every time somebody left. The wall outlives a season, though: a new
+    /// one, or a load, installs into the same house, and hangs its own cast.</para>
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class MemoryWall : MonoBehaviour
@@ -31,7 +32,8 @@ namespace Gamesim.Presentation
         public const string BorderChild = "Border";
 
         private static readonly Color Lit = Color.white;
-        private static readonly Color Dimmed = new Color(0.22f, 0.23f, 0.26f);
+        /// <summary>A photo that is out: plainly off beside a lit one, and still somebody's face (MOCKUP-PASS-PLAN M26).</summary>
+        private static readonly Color Dimmed = new Color(0.53f, 0.55f, 0.6f);
         private static readonly Color BorderLit = new Color(1f, 0.78f, 0.15f);
         private static readonly Color BorderOut = new Color(0.16f, 0.17f, 0.20f);
         /// <summary>Production's removal, in the frame (plan §3.6): out like an eviction, marked unlike one.</summary>
@@ -40,6 +42,8 @@ namespace Gamesim.Presentation
         private readonly List<Transform> frames = new List<Transform>();
         private readonly Dictionary<string, Transform> bound = new Dictionary<string, Transform>();
         private bool collected;
+        /// <summary>The season the frames are bound to.</summary>
+        private string boundSeason;
 
         /// <summary>
         /// Repaints the wall from committed state. Safe to call every render; it assigns nothing that
@@ -65,7 +69,10 @@ namespace Gamesim.Presentation
                 // state the caller happened to pass, and a projection and the committed snapshot are
                 // different objects — so the wrong photograph could go dark.
                 var actor = Occupant(state, i);
-                bool active = actor != null && actor.status == ContestantStatus.Active;
+                // The two finalists stay lit once the season is won: neither was voted out. Both alike,
+                // since the winner is committed before the votes are read and the wall must not say who.
+                bool active = actor != null && (actor.status == ContestantStatus.Active
+                    || actor.status == ContestantStatus.Winner || actor.status == ContestantStatus.RunnerUp);
 
                 var portrait = Find(frame, PortraitChild);
                 if (portrait != null)
@@ -95,12 +102,14 @@ namespace Gamesim.Presentation
         }
 
         /// <summary>
-        /// Assigns each frame a houseguest, once, in committed cast order. Frames beyond the cast
-        /// stay unbound and render dark rather than repeating somebody.
+        /// Assigns each frame a houseguest, once a season, in committed cast order. Frames beyond the
+        /// cast stay unbound and render dark rather than repeating somebody.
         /// </summary>
         private void Bind(EpisodeState state)
         {
-            if (bound.Count > 0) return;
+            if (bound.Count > 0 && boundSeason == state.sessionId) return;
+            boundSeason = state.sessionId;
+            bound.Clear();
             for (int i = 0; i < frames.Count && i < state.contestants.Count; i++)
                 bound[state.contestants[i].id] = frames[i];
         }

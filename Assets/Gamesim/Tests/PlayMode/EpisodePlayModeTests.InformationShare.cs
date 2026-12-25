@@ -17,7 +17,7 @@ namespace Gamesim.Tests.PlayMode
 {
     public sealed partial class EpisodePlayModeTests
     {
-        private IEnumerator InstallSharingHouse(int count = 3, int size = 8, bool rules = true, bool campaign = false, bool longText = false, bool beforeVeto = false)
+        private IEnumerator InstallSharingHouse(int count = 3, int size = 8, bool rules = true, bool campaign = false, bool longText = false, bool beforeVeto = false, string memory = null)
         {
             yield return InstallTalkingHouse(size, campaign, s =>
             {
@@ -26,7 +26,7 @@ namespace Gamesim.Tests.PlayMode
                 s.memories.Clear();
                 for (int i = 0; i < count; i++)
                 {
-                    string text = "Known memory " + i + " <b>literal</b>";
+                    string text = memory ?? "Known memory " + i + " <b>literal</b>";
                     if (longText) text += new string('x', InformationShareChoice.MemoryLimit - text.Length - " 😀".Length) + " 😀";
                     s.memories.Add(new MemoryState { ownerId = s.playerId, subjectId = s.playerId,
                         week = s.week, isPrivate = true, text = text });
@@ -84,7 +84,7 @@ namespace Gamesim.Tests.PlayMode
             Assert.That(TagOn(ButtonWithCaption(EpisodeDirector.ShareInformationCaption)), Is.EqualTo(EpisodeDirector.WarmthTag));
             yield return OpenInformationShare();
             AssertSharingUnchanged(before);
-            Assert.That(ShownText(), Does.Not.Contain("NPC-PRIVATE-NOT-FOR-THE-PICKER").And.Not.Contain("broke a Vote promise"));
+            Assert.That(ShownText(), Does.Not.Contain("NPC-PRIVATE-NOT-FOR-THE-PICKER").And.Not.Contain("broke a Vote promise").And.Not.Contain("broke a vote promise"));
             for (int i = 1; i <= 3; i++) Assert.That(ButtonWithCaption(SharingReviewCaption(i)), Is.Not.Null);
             Assert.That(ButtonWithCaptionOrNull(EpisodeDirector.ShareInformationConfirmCaption), Is.Null);
             ButtonWithCaption(SharingReviewCaption(3)).onClick.Invoke();
@@ -100,6 +100,28 @@ namespace Gamesim.Tests.PlayMode
             AssertSharedMemory(before, recipient, options[2]);
             var committed = director.Snapshot;
             confirm.Invoke(); AssertSharingUnchanged(committed);
+        }
+
+        /// <summary>The page says a promise in words, in the list and under both headings; what they are given is the memory as it was saved.</summary>
+        [UnityTest]
+        public IEnumerator InformationShare_APromiseIsReadInWordsAndSharedAsItWasSaved()
+        {
+            yield return InstallSharingHouse(1, memory: "I promised FinalTwo to Riley Nobody.");
+            var before = director.Snapshot;
+            string recipient = Listener(before).id;
+            var option = InformationShareChoice.Open(before, recipient).Options.Single();
+            Assert.That(option.Text, Is.EqualTo("I promised FinalTwo to Riley Nobody."), "The control: saved by its kind's code name.");
+            yield return OpenInformationShare();
+            Assert.That(ShownText(), Does.Contain("I promised a final two to Riley Nobody.").And.Not.Contain("FinalTwo"));
+            ButtonWithCaption(SharingReviewCaption(1)).onClick.Invoke();
+            yield return WaitOutThePointerHold();
+            Assert.That(director.GetComponentsInChildren<TMP_Text>().Single(t => t.name == EpisodeDirector.ShareMemoryTextName).text,
+                Is.EqualTo("I promised a final two to Riley Nobody."));
+            Assert.That(director.GetComponentsInChildren<TMP_Text>().Single(t => t.name == EpisodeDirector.ShareReceiptTextName).text,
+                Is.EqualTo(InformationShareChoice.ReceiptPrefix + "I promised a final two to Riley Nobody."));
+            Assert.That(ShownText(), Does.Not.Contain("FinalTwo"));
+            ButtonWithCaption(EpisodeDirector.ShareInformationConfirmCaption).onClick.Invoke();
+            AssertSharedMemory(before, recipient, option);
         }
 
         [UnityTest]

@@ -66,7 +66,7 @@ namespace Gamesim.Tests.PlayMode
         /// the reverse order of the standings, the winner cheering at their station, then the card
         /// and the yard put back with nothing left behind. Skips with a real press when asked.
         /// </summary>
-        private IEnumerator CommitAndFollowTheShow(string caption, bool playerInField, bool skip = false)
+        private IEnumerator CommitAndFollowTheShow(string caption, bool playerInField, bool skip = false, bool veto = false)
         {
             var before = director.Snapshot;
             var field = EpisodeEngine.CompetitionPlayers(before).Select(actor => actor.id).ToList();
@@ -77,7 +77,7 @@ namespace Gamesim.Tests.PlayMode
             Assert.That(director.IsCompetitionShowRunning, Is.True, caption + ": the committed endurance result is staged in the yard.");
             Assert.That(CompetitionCardPlaying(), Is.False, "The standings card waits for the show.");
             // The course is deployed as the show's set, and its pieces in the station field struck (competition yard, slice 2).
-            AssertDeployedYard("Endurance", caption + ": while the show is staged");
+            AssertDeployedYard("Endurance", caption + ": while the show is staged", veto);
             var putAway = director.CompetitionYardPutAway.ToArray();
             Assert.That(putAway, Is.Not.Empty, "The set's pieces standing in the field are struck.");
             Assert.That(putAway.All(renderer => renderer != null && !renderer.enabled), Is.True);
@@ -173,7 +173,7 @@ namespace Gamesim.Tests.PlayMode
             WarpPlayer(director.StationPosition);
             Assert.That(director.TryOpenPhasePanel(), Is.True);
             yield return null;
-            yield return CommitAndFollowTheShow("Watch eligible housemates compete", playerInField: false);
+            yield return CommitAndFollowTheShow("Watch eligible housemates compete", playerInField: false, veto: true);
         }
 
         [UnityTest, Timeout(300000)]

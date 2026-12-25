@@ -320,7 +320,9 @@ namespace Gamesim.Episode
         /// <summary>
         /// The crowd turns to look (V6): every other body in the house turns its head toward the
         /// ceremony's subject for the card's length, except the subjects themselves, who are
-        /// acting the beat out. Heads only: the bodies stay where the venues put them.
+        /// acting the beat out. Heads only: the bodies stay where the venues put them. Nobody is
+        /// playing any more once the season is won, and the room is then the runner-up, the jurors
+        /// in it and the player; whoever is not in the house has no body to turn.
         /// </summary>
         private void TurnHeads(EpisodeState state, string towardId, ICollection<string> except)
         {
@@ -329,7 +331,7 @@ namespace Gamesim.Episode
             if (target == null) return;
             foreach (var actor in state.contestants)
             {
-                if (actor.id == towardId || actor.status != ContestantStatus.Active) continue;
+                if (actor.id == towardId || (actor.status != ContestantStatus.Active && state.phase != EpisodePhase.Finished)) continue;
                 if (except != null && except.Contains(actor.id)) continue;
                 var body = BodyFor(actor.id);
                 var visual = body != null ? body.GetComponent<CharacterPresentation>() : null;

@@ -191,6 +191,26 @@ namespace Gamesim.Tests.EditMode
             Assert.That(dropouts.LetGo(.7), Is.Empty, "Once only.");
         }
 
+        /// <summary>
+        /// The final's first part moves the housemates' own scores with the player's effort, so the two of them can stand
+        /// in one order without it and in the other with it. The last to let go is still the one the result puts second.
+        /// </summary>
+        [Test]
+        public void TheFinalPartOneLetsGoInTheOrderOfTheResultWhereTheEffortTurnsTheTwoRound()
+        {
+            var state = ContentCatalog.Create(549);
+            state.week = 4; state.phase = EpisodePhase.FinalHoHPart1; state.competitionRulesVersion = 4;
+            foreach (var actor in state.contestants.Skip(3)) actor.status = ContestantStatus.Jury;
+            state.hohId = null; state.competitionResolved = false;
+            Assert.That(EpisodeValidation.TryValidate(state, out var reason), Is.True, reason);
+            var idle = Standings(Commit(state, 0)).Where(id => id != state.playerId).ToList();
+            var standings = Standings(Commit(state, 1));
+            Assert.That(standings[0], Is.EqualTo(state.playerId), "The control: a full effort beats both,");
+            Assert.That(standings.Skip(1), Is.EqualTo(idle.AsEnumerable().Reverse()), "and turns the two of them round.");
+            var dropouts = CompetitionHoldDropouts.Preview(state, CommandId);
+            Assert.That(dropouts.LetGo(1), Is.EqualTo(standings.Skip(1).Reverse()), "Third lets go first, and second last.");
+        }
+
         [Test]
         public void NoPreviewForACompetitionThePlayerIsNotInOrOneAlreadyDecided()
         {

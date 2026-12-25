@@ -168,6 +168,11 @@ namespace Gamesim.Tests.PlayMode
                 yield return Frames(2);
                 Assert.That(winner.LastReaction, Is.EqualTo(CharacterPresentation.Reaction.Shocked), "The winner is shocked at the result.");
                 Assert.That(director.QueuedStoryReactions, Is.EqualTo(1), "and the win is waiting on the clock.");
+                // Nobody is playing any more, and the room still turns: the runner-up and every juror in the house.
+                var room = SceneComponents<HouseNpc>().Where(npc => npc.gameObject.activeInHierarchy && npc.Id != state.winnerId).ToArray();
+                Assert.That(room.Select(npc => npc.Id), Does.Contain(state.runnerUpId));
+                foreach (var npc in room)
+                    Assert.That(npc.GetComponent<CharacterPresentation>().LookTarget, Is.SameAs(winner.transform), npc.name + " looks at the winner.");
                 deadline = Time.realtimeSinceStartup + EpisodeDirector.WinnerShockSeconds + 0.5f;
                 while (winner.LastReaction != CharacterPresentation.Reaction.Won && Time.realtimeSinceStartup < deadline) yield return null;
                 Assert.That(winner.LastReaction, Is.EqualTo(CharacterPresentation.Reaction.Won), "Then wins, within three seconds of the result.");

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Gamesim.Episode;
+using Gamesim.House;
 using Gamesim.Persistence;
 using Gamesim.Simulation;
 using NUnit.Framework;
@@ -366,6 +367,35 @@ namespace Gamesim.Tests.PlayMode
             Assert.That(OfferCards(LastActive(EpisodeHud.OfferBoardName)), Has.Length.EqualTo(comesPitchIds.Length),
                 "The nomination screen still has every pitch.");
             director.ClosePanels();
+        }
+
+        /// <summary>
+        /// A pitch is listed before the offers and has no card. Where the player's own spot fits no visitor, the card that
+        /// comes once the spot has held is the first ask's that has one: the offer behind the pitches, which wait on.
+        /// </summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator ComesToYou_PitchHoldsBackNoCardWhereNoVisitorFits() => PinnedClock(ACardPastThePitchesHeld);
+
+        private IEnumerator ACardPastThePitchesHeld() => WithTheHouseHeld(InstallComesToYouChainPitchHouse, ACardPastThePitches);
+
+        private IEnumerator ACardPastThePitches()
+        {
+            var queue = ComesToYou.Read(director.Snapshot);
+            Assert.That(queue.First().source, Is.EqualTo(ComesToYou.Source.Pitch), "The premise: a pitch is listed first.");
+            var offer = queue.First(ask => ask.source != ComesToYou.Source.Pitch);
+            // The scan held while the player moves there and every asker is seen free.
+            NpcWrite("askNextAt", float.MaxValue);
+            var coordinator = NpcRead<HouseMeetingCoordinator>("npcMeetings");
+            WarpPlayer(SpotNoVisitorFits(coordinator));
+            yield return WaitForTheSpotToRefuse(coordinator, queue.Select(ask => ask.askerId).Distinct().ToArray());
+            NpcWrite("askNextAt", NpcRead<float>("askClock"));
+            yield return WaitForAskCardUp("the card past the pitches");
+            Assert.That(NpcRead<float>("askSpotBlockedFor"), Is.GreaterThanOrEqualTo(EpisodeDirector.AskUnreachableSecondsBeforeCard), "Not before the spot has held for the card's time.");
+            Assert.That(director.CurrentAskRecordId, Is.EqualTo(offer.recordId), "The first ask listed that has a card.");
+            foreach (var pitch in queue.Where(ask => ask.source == ComesToYou.Source.Pitch))
+                Assert.That(director.IsAskSetAside(pitch.recordId), Is.False, "The pitches wait on.");
+            director.ClosePanels();
+            yield return null;
         }
 
         // ------------------------------------------------------------------ P6-P8 (stack O2's fixes): who the "N more" line counts, and the switch

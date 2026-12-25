@@ -87,7 +87,7 @@ namespace Gamesim.Persistence
                 bool unopened = unopenedError != null;
                 var season = readable ? SavedSeason.Of(state, file, written)
                     : new SavedSeason { Path = file, Key = Path.GetFileNameWithoutExtension(file), Readable = false, SavedUtc = written,
-                        InUse = EpisodeSaveStore.IsHeld(unopenedError) };
+                        InUse = EpisodeSaveStore.InUse(unopenedError) };
                 // A file another program held for a moment is looked at again next time.
                 if (readable || !unopened) known[file] = (length, written, season);
                 else known.Remove(file);
@@ -109,7 +109,7 @@ namespace Gamesim.Persistence
         /// Reads <paramref name="file"/> as a load would - its envelope, its checksum, its version
         /// brought up to date in memory, its rules - and writes nothing. <paramref name="unopened"/>
         /// is the filesystem error when the file could not be opened at all (held, or denied), which
-        /// says nothing about it; null otherwise. <see cref="IsHeld"/> tells a hold from the rest.
+        /// says nothing about it; null otherwise. <see cref="InUse"/> tells a hold from the rest.
         /// </summary>
         internal static bool TryPeek(string file, out EpisodeState state, out Exception unopened) =>
             TryRead(file, null, out state, out _, out unopened, out _);

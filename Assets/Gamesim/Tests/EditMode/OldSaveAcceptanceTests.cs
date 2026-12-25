@@ -514,6 +514,10 @@ namespace Gamesim.Tests.EditMode
                         id + ", week " + week + ": " + s.Find(voterId).name + "'s ballot is not the player's to know, and a reader says it: \"" + line + "\"");
                     Assert.That(KnownBallots.TellsAnUnknownBallot(s, voterId, BallotPrivacyTests.Unprefixed(line), week), Is.False,
                         id + ", week " + week + ": a reader tells " + s.Find(voterId).name + "'s ballot by its verdict: \"" + line + "\"");
+                    // The recap says a promise in words (NarrativeDisplay), and the rule above knows the saved sentence only.
+                    foreach (string ending in new[] { " broke a Vote promise.", " fulfilled a Vote promise." })
+                        Assert.That(line, Does.Not.Contain(NarrativeDisplay.Render(s, s.Find(voterId).name + ending)),
+                            id + ", week " + week + ": a reader tells " + s.Find(voterId).name + "'s ballot by its verdict, in words.");
                 }
             }
             return hidden.Count;

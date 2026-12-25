@@ -55,6 +55,7 @@ namespace Gamesim.Presentation
         private readonly List<Renderer> renderers = new List<Renderer>();
         private readonly List<Collider> colliders = new List<Collider>();
         private readonly List<GameObject> stowed = new List<GameObject>();
+        private readonly List<Renderer> undrawn = new List<Renderer>();
 
         /// <summary>The state the yard is in.</summary>
         public YardState State { get; private set; } = YardState.Everyday;
@@ -147,9 +148,31 @@ namespace Gamesim.Presentation
             if (colliders.Count > 0) Physics.SyncTransforms();
         }
 
-        /// <summary>The field's pieces back on: only what <see cref="Strike"/> switched off.</summary>
+        /// <summary>
+        /// A veto is not the Head of Household's competition: the course's "HOH COMPETITION" lettering is not drawn while one is
+        /// played or staged (MOCKUP-PASS-PLAN M25). It stays deployed and its renderers stay enabled, so every station keeps clear
+        /// of it as it always has, and the competition board's own hiding of the letters (HousePublicDisplays), which remembers and
+        /// restores <see cref="Renderer.enabled"/>, never meets this. Whatever ends the competition draws it again.
+        /// </summary>
+        public void HideHeadOfHouseholdSign(Collider deck)
+        {
+            if (deck == null || State != YardState.Competition) return;
+            foreach (var piece in Pieces(deck))
+            {
+                if (CompetitionYardPieces.Stem(piece.name) != CompetitionYardPieces.HeadOfHouseholdSign) continue;
+                foreach (var renderer in piece.GetComponentsInChildren<Renderer>(true))
+                    if (!renderer.forceRenderingOff) { renderer.forceRenderingOff = true; undrawn.Add(renderer); }
+            }
+        }
+
+        /// <summary>
+        /// The field's pieces back on: only what <see cref="Strike"/> switched off, and the lettering
+        /// <see cref="HideHeadOfHouseholdSign"/> left undrawn.
+        /// </summary>
         private void StrikeBack()
         {
+            foreach (var renderer in undrawn) if (renderer != null) renderer.forceRenderingOff = false;
+            undrawn.Clear();
             foreach (var renderer in renderers) if (renderer != null) renderer.enabled = true;
             foreach (var collider in colliders) if (collider != null) collider.enabled = true;
             bool synced = colliders.Count > 0;

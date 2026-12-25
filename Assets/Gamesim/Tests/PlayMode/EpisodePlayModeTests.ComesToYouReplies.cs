@@ -30,12 +30,15 @@ namespace Gamesim.Tests.PlayMode
         /// offers from Maya and Jamie only when <paramref name="withOffers"/>, the strategy windows on from this week, and one
         /// card from Maya filed by the rules' own <see cref="ReplyCards.Offer"/>: a confrontation or gossip (about Jamie), in
         /// free time; or a plea about Jamie in the campaign, Maya and Jamie on the block (offers slice 4p's leftovers of 4a).
-        /// With <paramref name="secondSender"/>, a confrontation from them filed after Maya's. Saved; returns Maya's card's id.
+        /// With <paramref name="secondSender"/>, a confrontation from them filed after Maya's. With <paramref name="economy"/>,
+        /// the week and economy rules a season starts on today, under which an answer can bring something
+        /// (<see cref="ReplyCardPayoffs"/>). Saved; returns Maya's card's id.
         /// </summary>
-        private string SaveComesToYouReplyState(string kind, bool withOffers, string secondSender = null)
+        private string SaveComesToYouReplyState(string kind, bool withOffers, string secondSender = null, bool economy = false)
         {
             var state = ContentCatalog.Create(6123);
             state.dealRulesStartWeek = 1;
+            if (economy) { EpisodeEngine.EnableWeek(state); state.economyRulesVersion = 1; }
             foreach (var edge in state.relationships) edge.score = 0;
             foreach (var npc in state.Active.Where(person => !person.isPlayer))
             {
@@ -97,9 +100,9 @@ namespace Gamesim.Tests.PlayMode
         /// effect with the house's pairing held (TurnAsksOnInTheLoadedHouse). No visit waited for.
         /// </summary>
         private IEnumerator InstallComesToYouReplyHouse(string kind, bool withOffers, bool? replies = true, bool walkOvers = true,
-            string secondSender = null)
+            string secondSender = null, bool economy = false)
         {
-            comesReplyCardId = SaveComesToYouReplyState(kind, withOffers, secondSender);
+            comesReplyCardId = SaveComesToYouReplyState(kind, withOffers, secondSender, economy);
             yield return ReloadEpisode();
             director.ReplyAsksEnabled = replies;
             yield return TurnAsksOnInTheLoadedHouse(new string[0], true);
@@ -305,7 +308,7 @@ namespace Gamesim.Tests.PlayMode
         public IEnumerator ComesToYou_ReplyTheCardHostShowsTheOutcome() => PinnedClock(TheCardHostShowsTheOutcomeHeld);
 
         private IEnumerator TheCardHostShowsTheOutcomeHeld() =>
-            WithTheHouseHeld(() => InstallComesToYouReplyHouse(ReplyCards.Confrontation, false, true, false), TheCardHostShowsTheOutcome);
+            WithTheHouseHeld(() => InstallComesToYouReplyHouse(ReplyCards.Confrontation, false, true, false, economy: true), TheCardHostShowsTheOutcome);
 
         private IEnumerator TheCardHostShowsTheOutcome()
         {
@@ -341,6 +344,8 @@ namespace Gamesim.Tests.PlayMode
             Assert.That(director.IsAskCardOpen, Is.True, "The card stays up for the outcome.");
             Assert.That(LastLabel(EpisodeHud.AskOutcomeName)?.text,
                 Is.EqualTo(EpisodeDirector.EventLine(answered, answered.events.Last(entry => entry.kind == "reply"))), "The answer's own line.");
+            Assert.That(LastLabel(EpisodeHud.AskPayoffName)?.text,
+                Is.EqualTo(EpisodeDirector.EventLine(answered, answered.events.Last(entry => entry.kind == "information"))), "And the opinion it bought.");
             Assert.That(ShownText(), Does.Not.Contain(EpisodeHud.AskGoneLine), "Never the offer's \"no longer on the table\".");
             Assert.That(ShownText(), Does.Not.Contain(EpisodeHud.AskCardGoneLine), "It was answered, not gone.");
             Assert.That(ButtonWithCaptionOrNull(EpisodeHud.ThinkItOverCaption), Is.Null, "Nothing is left to think over.");

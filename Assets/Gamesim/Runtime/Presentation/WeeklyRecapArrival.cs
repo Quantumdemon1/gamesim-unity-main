@@ -15,8 +15,9 @@ namespace Gamesim.Presentation
     /// <para>It is keyed to the week instead: the same season, still in the week whose eviction
     /// queued it, and no decision of the player's accepted since. A decision taken under the
     /// reveal still drops it, as it always did: a recap that arrives after the next decision is an
-    /// interruption, not a summary. A load of the same season in the same week keeps it; a new
-    /// season, another season's save or a week that has turned does not.</para>
+    /// interruption, not a summary. A load of the same season in the same week keeps it, unless the
+    /// save is from before the eviction; a new season, another season's save or a week that has
+    /// turned does not.</para>
     ///
     /// <para>Nothing here is saved and nothing reads the season's generator.</para>
     /// </summary>
@@ -49,6 +50,8 @@ namespace Gamesim.Presentation
             committed != null && Week >= 1
             && committed.sessionId == SessionId
             && committed.week == Week
+            // A backup from before the eviction is the same season in the same week, with nothing yet to recap.
+            && committed.evictionResolved
             && decisionsNow == Decisions;
     }
 }

@@ -91,7 +91,7 @@ namespace Gamesim.Episode
                         if (!CurrentInformationShare(choice, controls) || !choice.CanChoose(projected, option.Reference)) return;
                         informationShareReview = option.Reference; RefreshInformationShare();
                     });
-                    string preview = option.Text.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+                    string preview = NarrativeDisplay.Render(state, option.Text).Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
                     if (preview.Length > 140)
                     {
                         int length = char.IsHighSurrogate(preview[139]) && char.IsLowSurrogate(preview[140]) ? 139 : 140;
@@ -114,10 +114,10 @@ namespace Gamesim.Episode
             {
                 var selectedOption = selected;
                 hud.Heading("YOUR MEMORY · WEEK " + selected.Week + " · ABOUT " + state.Find(selected.SubjectId).name.ToUpperInvariant());
-                hud.NamedParagraph(ShareMemoryTextName, selected.Text);
+                hud.NamedParagraph(ShareMemoryTextName, NarrativeDisplay.Render(state, selected.Text));
                 hud.Heading("WHAT THEY WILL REMEMBER");
                 if (selected.Shortened) hud.Aside("This long memory is shared as the exact excerpt below. Your original memory is unchanged.");
-                hud.NamedParagraph(ShareReceiptTextName, selected.ReceivedText);
+                hud.NamedParagraph(ShareReceiptTextName, NarrativeDisplay.Render(state, selected.ReceivedText));
                 hud.Action(ShareInformationConfirmCaption, () =>
                 {
                     if (!CurrentInformationShare(choice, controls) || informationShareReview != selectedOption.Reference

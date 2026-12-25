@@ -162,6 +162,7 @@ namespace Gamesim.Episode
             // stations stand where they always have; everyday life comes back with the arena's end
             // (CompetitionYardDressing).
             competitionYard.Deploy(floor,competitionArenaRoot.transform,category);
+            if(phase==EpisodePhase.Veto)competitionYard.HideHeadOfHouseholdSign(floor);
             // The yard's collider-free set dressing - the entrance arch, the course's gates, signs and
             // backdrop, the display - is invisible to the physics below. Every station and audience
             // place clears it as well, with the same whole reservation (CompetitionStageScenery).

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Gamesim.Presentation;
 using Gamesim.Simulation;
+using UnityEngine;
 
 namespace Gamesim.Episode
 {
@@ -16,7 +17,10 @@ namespace Gamesim.Episode
     ///
     /// <para>The screen is the station's own (EpisodeHud.FinalCase.cs): its band names it, and three
     /// columns - the narratives, the résumé, the moments as cards with the faces they are about -
-    /// stand over a tray of the moments chosen, in the order they were chosen, and the gold lock.</para>
+    /// stand over a tray of the moments chosen, in the order they were chosen, and the gold lock. At
+    /// the resting text it is one page (UI-UX-PASS-PLAN E1): the moments turn a page at a time, the
+    /// ones that back the chosen narrative first (<see cref="FinalArgument.InOrderFor"/>), and which
+    /// page is showing is view state like the choice.</para>
     ///
     /// <para>At three, a free tile beside the jury house's opens the same screen to read early: the
     /// same choices, as view state dropped on close, and in the lock's place the line that it opens
@@ -57,6 +61,9 @@ namespace Gamesim.Episode
         private string chosenTheme;
         private readonly List<string> chosenMoments = new List<string>();
 
+        /// <summary>Which page of the moments is showing. View state: back to the first when a narrative is chosen, whose own moments lead it, and gone with the panel.</summary>
+        private int finalCaseMomentPage;
+
         /// <summary>Whether the final case is open. A read for tests.</summary>
         public bool InFinalCase => finalCaseOpen;
 
@@ -89,13 +96,21 @@ namespace Gamesim.Episode
             Render();
         }
 
-        private void ForgetFinalCaseChoice() { chosenTheme = null; chosenMoments.Clear(); }
+        private void ForgetFinalCaseChoice() { chosenTheme = null; chosenMoments.Clear(); finalCaseMomentPage = 0; }
 
-        /// <summary>Chooses the narrative. Nothing commits until the lock.</summary>
+        /// <summary>Chooses the narrative, and shows the moments from the first page, which its own lead. Nothing commits until the lock.</summary>
         public void ChooseTheme(string theme)
         {
             if (!FinalArgument.Themes.Contains(theme)) return;
+            if (theme != chosenTheme) finalCaseMomentPage = 0;
             chosenTheme = theme;
+            Render();
+        }
+
+        /// <summary>Turns the moments to a page. View state: what is chosen stays chosen on every page.</summary>
+        private void TurnTheMoments(int page)
+        {
+            finalCaseMomentPage = Mathf.Max(0, page);
             Render();
         }
 
@@ -153,19 +168,19 @@ namespace Gamesim.Episode
         {
             var argument = state.finalArgument;
             bool early = !FinalCaseAvailable(state);
-            var moments = FinalArgument.Moments(state);
+            var moments = FinalArgument.InOrderFor(FinalArgument.Moments(state), argument == null ? chosenTheme : null);
             int required = FinalArgument.Required(state);
             // The station's panel is the screen: its band names it, and the columns take the frame.
             hud.StationScreen("PREPARE YOUR FINAL CASE", "Shape your story. Show the jury why you should win.", "crown", UiTheme.Gold);
             hud.FinalCaseHead(argument != null ? "YOUR ARGUMENT IS LOCKED" : "WHAT WILL THE JURY REMEMBER?",
-                "The story of your game and three moments that prove it. Your speech opens with it, and a juror who values it weighs it.",
+                "The story of your game and three moments that prove it. Your speech opens with it, and a juror who values it weighs only the moments that back it.",
                 early ? "FINAL 3 · Read early" : "FINAL 2 · Jury review", "gavel");
             // The one way back, at the band's top left beside the panel's Close (Escape and B take it):
             // the page goes back to the panel it was opened over. It was a last row, "Close your final
             // case", a second way out beside the Close.
             hud.DecisionPageBack(FinalCaseBackCaption(state, FinalCaseHoldsAChoice(state)), CloseFinalCase);
 
-            hud.BeginCaseColumns(.30f, .34f, .36f);
+            hud.BeginCaseColumns(argument != null ? EpisodeHud.FinalCaseLockedLineHeight : EpisodeHud.FinalCaseFootHeight, .30f, .33f, .37f);
             hud.SectionHead("journal", "1 · YOUR NARRATIVE", argument != null ? "The story you locked." : "Choose how the jury remembers you.");
             if (argument != null)
                 hud.ChosenTile(EpisodeHud.FinalCaseLockedName, new EpisodeHud.MoveTile
@@ -183,15 +198,14 @@ namespace Gamesim.Episode
 
             hud.NextCaseColumn();
             hud.SectionHead("trophy", "2 · YOUR SEASON RÉSUMÉ", "Your record, as the house saw it.");
-            // The quote slot (decision 44): the chosen claim, unquoted; after the lock, the opening
-            // of the speech it templates. Nobody else's words.
-            string argued = argument != null ? argument.theme : chosenTheme;
+            // The quote slot (decision 44) once there is a speech to quote: the opening the lock
+            // templates, and nobody else's words. Until then the claim reads on its narrative's own
+            // row, a column away, and is not said twice (UI-UX-PASS-PLAN E1).
             hud.FinalCaseResumeCard(new EpisodeHud.ResumeCard
             {
                 Actor = state.Find(state.playerId), Standing = "Final " + state.Active.Count(),
-                QuoteLabel = argument != null ? "YOUR SPEECH OPENS" : "YOUR CLAIM",
-                Quote = argued == null ? null : argument != null ? FinalArgument.Opening(argued) : FinalArgument.Claim(argued),
-                QuoteEmpty = "Choose a narrative, and your claim reads here.",
+                QuoteLabel = argument != null ? "YOUR SPEECH OPENS" : null,
+                Quote = argument != null ? FinalArgument.Opening(argument.theme) : null,
                 Read = FinalCaseResume.Read(state),
             });
 
@@ -213,42 +227,35 @@ namespace Gamesim.Episode
                 hud.Footnote("Your final speech opens with this argument. You can still change the words, or skip the speech.");
                 return;
             }
-            hud.SectionHead("star", "3 · SIGNATURE MOMENTS", required == 0 ? "None on the record yet."
-                : required == 1 ? "Choose the one that backs your story." : "Choose " + required + " that back your story.");
+            hud.SectionHead("star", "3 · SIGNATURE MOMENTS", FinalArgument.ChoiceLine(moments, chosenMoments, chosenTheme));
             if (moments.Count == 0) hud.CardLine("The record holds no moment of yours to choose. Your narrative stands on its own.", 15, UiTheme.Paper);
             else
-            {
-                hud.Footnote("A moment backs one narrative; a juror who values it weighs the ones that back it.");
-                hud.MomentCards(EpisodeHud.FinalCaseMomentsName, moments.Select(moment => new EpisodeHud.MomentCard
+                hud.MomentPages(EpisodeHud.FinalCaseMomentsName, moments.Select(moment => new EpisodeHud.MomentCard
                 {
                     Caption = moment.text, SubjectId = FinalArgument.SubjectOf(state, moment.reference), Week = moment.week,
                     Title = FinalArgument.Title(moment.reference), Backs = "Backs " + FinalArgument.Label(moment.theme), Glyph = ThemeGlyph(moment.theme),
                     Selected = chosenMoments.Contains(moment.reference), Choose = () => ToggleMoment(moment.reference),
-                }).ToList());
-            }
+                }).ToList(), finalCaseMomentPage, TurnTheMoments);
             hud.EndCaseColumns();
 
-            hud.SectionHead("key", "4 · LOCK YOUR CASE", early ? "Read it now; lock it at the Final 2." : "Your narrative and your moments, in the order you chose them.");
-            if (required > 0)
+            var slots = new List<EpisodeHud.TraySlot>();
+            for (int i = 0; i < required; i++)
             {
-                var slots = new List<EpisodeHud.TraySlot>();
-                for (int i = 0; i < required; i++)
-                {
-                    var moment = i < chosenMoments.Count ? moments.FirstOrDefault(m => m.reference == chosenMoments[i]) : null;
-                    slots.Add(moment == null ? new EpisodeHud.TraySlot()
-                        : new EpisodeHud.TraySlot { SubjectId = FinalArgument.SubjectOf(state, moment.reference), Week = moment.week, Title = FinalArgument.Title(moment.reference) });
-                }
-                hud.FinalCaseTray(required == 1 ? "YOUR FINAL MOMENT" : "YOUR FINAL " + required + " MOMENTS",
-                    chosenMoments.Count + " / " + required + " selected", slots);
+                var moment = i < chosenMoments.Count ? moments.FirstOrDefault(m => m.reference == chosenMoments[i]) : null;
+                slots.Add(moment == null ? new EpisodeHud.TraySlot()
+                    : new EpisodeHud.TraySlot { SubjectId = FinalArgument.SubjectOf(state, moment.reference), Week = moment.week, Title = FinalArgument.Title(moment.reference) });
             }
-            // At three the case is read, not locked: the lock's place says when it opens.
-            if (early) hud.CardLine(FinalCaseLockLaterLine, 15, UiTheme.Gold);
-            else
+            hud.FinalCaseFoot(new EpisodeHud.CaseFoot
             {
-                bool ready = ReadyToLock(state);
-                hud.FinalCaseLock(LockArgumentCaption, LockFinalArgument, ready, "Next: deliver your final speech to the jury. Locking is final.",
-                    ready ? null : "Choose a narrative and " + (required == 1 ? "one moment" : required + " moments") + " to lock your argument.");
-            }
+                Title = "4 · LOCK YOUR CASE", Line = early ? "Read it now; lock it at the Final 2." : "Your narrative and your moments, in the order you chose them.",
+                TrayHeading = required == 1 ? "YOUR FINAL MOMENT" : "YOUR FINAL " + required + " MOMENTS",
+                Count = chosenMoments.Count + " / " + required + " selected", Slots = slots,
+                Caption = LockArgumentCaption, Ready = ReadyToLock(state),
+                Next = "Next: deliver your final speech to the jury. Locking is final.",
+                Wanting = "Choose a narrative and " + (required == 1 ? "one moment" : required + " moments") + " to lock your argument.",
+                // At three the case is read, not locked: the lock's place says when it opens.
+                Lock = early ? (System.Action)null : LockFinalArgument, Later = FinalCaseLockLaterLine,
+            });
         }
 
         private static string ThemeGlyph(string theme)

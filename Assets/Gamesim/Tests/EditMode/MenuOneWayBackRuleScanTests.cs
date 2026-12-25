@@ -57,7 +57,7 @@ namespace Gamesim.Tests.EditMode
             new Exemption("Presentation/InputGlossary.cs", ExitWord, "\"X\"", "the pad's X button in the controls list"),
             new Exemption("Presentation/InputGlossary.cs", ExitWord, "\"Back\"", "the shortcut action named Back, which rebinding keys by name"),
             new Exemption("Presentation/InputGlossary.cs", ExitWord, "\"[Esc]\"", "the old key text the glyph swap still recognises; never drawn"),
-            new Exemption("Presentation/InputGlossary.cs", ExitWord, "\"Leave the board; in a ranked attempt the first press asks\"", "the controls list's line for Back on a competition board"),
+            new Exemption("Presentation/InputGlossary.cs", ExitWord, "\"Leave the board; in the real attempt the first press asks\"", "the controls list's line for Back on a competition board"),
             new Exemption("Presentation/KeyBindings.cs", ExitWord, "\"Cancel\"", "the input system's UI Cancel action, by name"),
             new Exemption("Presentation/CharacterCreator.Studio.cs", ExitWord, "\"Return to edited look\"", "the compare toggle's other state, not a way out"),
             new Exemption("Presentation/WeeklyRecapScreen.cs", ExitWord, "\"Return to the house\"", "the live recap's one foot button, which ends the week's summary rather than backing out of a screen (the lead's ruling L4)"),

@@ -38,7 +38,33 @@ namespace Gamesim.Presentation
         /// as every other line about leaving a competition does: "Back to the briefing".
         /// </summary>
         public static readonly string RankedPolicy = "Choose " + WayOut.BackTo(BriefingPlace)
-            + " or reload, and this same ranked board waits for you. Scores commit once, after play ends.";
+            + " or reload, and this same board waits for you. Your result is saved once, when play ends.";
+
+        /// <summary>The same line for the quiz, which stops waiting once a question is answered.</summary>
+        public const string QuizRankedPolicy = "Once you answer, leaving counts the quiz as it stands. Your result is saved once, when play ends.";
+
+        /// <summary>What the ask before leaving the real attempt says will happen to it (<see cref="MiniGameRun.LeavingCounts"/>).</summary>
+        public static string LeavingDoes(bool counts) => counts ? "The quiz then counts as it stands." : "The same board will be waiting.";
+
+        /// <summary>The real attempt's line while its finished board is still up.</summary>
+        public const string RankedFinish = "Your result goes to the standings in a moment.";
+
+        /// <summary>The briefing's card for the real attempt: that it counts, what leaving does, and what stops the clock.</summary>
+        public const string RankedDescription = "This one counts. Leave or reload and the same board waits for you; pausing stops the clock.";
+
+        /// <summary>The same card for the quiz, whose board does not wait once a question is answered.</summary>
+        public const string QuizRankedDescription = "This one counts. Once you answer, leaving counts the quiz as it stands; pausing stops the clock.";
+
+        /// <summary>The full rules' line for a real quiz that is left part-way.</summary>
+        public const string QuizLeaveRule = "If you leave the real quiz after your first answer, it counts as it stands: questions not answered are wrong.";
+
+        /// <summary>
+        /// The full rules' line on practice, the real attempt and the clock. A quiz leaves out the board that waits,
+        /// because after a first answer it does not: <see cref="QuizLeaveRule"/> says what happens instead.
+        /// </summary>
+        public static string AttemptRule(bool quiz) => "Practice never changes your season. "
+            + (quiz ? "" : "The real attempt counts: leave it or reload, and the same board waits for you. ")
+            + "Pausing stops the clock, and so does switching away from the game.";
 
         /// <summary>How the order was decided, once the player's own part is said.</summary>
         public const string Close = "The rest was who you are and how the day went: a close race can go either way, and a perfect run does not guarantee the win.";

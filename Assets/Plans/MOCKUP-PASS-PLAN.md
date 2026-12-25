@@ -427,7 +427,7 @@ If one person builds everything, follow the numbers. The UI slices that need no 
     - Key alliances: '{name} with {first names} · weeks 2–5', never `AllianceRow.why`;
     - Betrayals: the counts, then up to three lines, never a break week;
     - Key weeks: up to four, ending 'Week {n} – Reached the Final 2';
-    - the quote slot per decision 44.
+    - the quote slot per decision 44. (UI-UX-PASS-PLAN E1, 2026-12-25: on the one page the claim reads on its narrative's row until the lock, and Key weeks is the first section to go where the column has no room.)
   - **Moment cards,** about 96 px:
     - the subject's portrait from a new pure `FinalArgument.SubjectOf(state, reference)`;
     - a 'Week n' chip, or 'Season' at 0;
@@ -655,7 +655,7 @@ bake, then the room finish, then the lighting and its bake.
   - **Meeting staged.** Route VetoKind through `TryBeginCeremonyStage` (EpisodeDirector.cs:818-830) with the generic card as playCard. `CeremonyStageRoom` gets a veto case, 'Nomination', so Assign's dormant VetoKind branch (:302-320) runs: the HoH on head 0 and the holder on head 1.
   - **Beats.** Subscribe the stage to `takeover.BeatReached`; CeremonyTakeover already raises Opened and Closed (:120, 308, 319). OnBeat gets a veto case: Opened cuts to the wide, then a pair shot of the pre-commit block; Closed releases.
   - **Pre-commit block.** Capture it as a List. `wasNominated` is a HashSet with no order.
-  - **Yard signage at the veto.** While the veto arena is staged, hide the `bb_set_sign_hoh` renderers and swap the 'Yard display' to `display_veto_competition`; restore both in `EndCompetitionArena`. The Pack 5 displays live under Art/Packs, not Resources, so pass them as serialized references on EpisodeDirector or bake a disabled quad.
+  - **Yard signage at the veto.** While the veto arena is staged, hide the `bb_set_sign_hoh` renderers and swap the 'Yard display' to `display_veto_competition`; restore both in `EndCompetitionArena`. The Pack 5 displays live under Art/Packs, not Resources, so pass them as serialized references on EpisodeDirector or bake a disabled quad. *(The lettering is done, 2026-12-25: `CompetitionYardDressing.HideHeadOfHouseholdSign`. The display's picture is still to do.)*
 - **Effort / risk:** M / medium.
 - **Tests and pins:** EpisodePlayModeTests.CameraPhase4.cs:66 (today's Game-room framing) moves, and the Live Feed label follows (LiveFeed.cs:115). Capture a staged meeting at both outcomes.
 - **Kind:** cut-scene, presentation only.
@@ -979,11 +979,11 @@ it). Every other decision takes its recommendation unless the owner rules otherw
 37. **'Recent jury discussion'.** (A) your own questions and the finalists' recorded answers; (B) leave the region out. **Recommended: A.**
 38. **Questioning as a lower third over the room.** (A) now, while the jurors stand in rings; (B) with the seated set (M30). **Recommended: B.**
 39. **History questions.** (A) the saved wording kept, with a bold receipt kicker above it; (B) questions that name the week and act (a validator change; schema 22). **Recommended: A.**
-40. **Where is the jury house?** (A) an off-site lounge set (XL); (B) the living room on finale night, with the window at three staying 2D; (C) a 2D tableau only. **Recommended: C now, B with M30.**
+40. **Where is the jury house?** (A) an off-site lounge set (XL); (B) the living room on finale night, with the window at three staying 2D; (C) a 2D tableau only. **Recommended: C now, B with M30.** *(C is the jury lounge view of the jury house since E1, 2026-12-25.)*
 41. **Jury house callouts.** (A) the juror's recorded words: their question and its recorded note, or their plea, dated; (B) the band's reason only. **Recommended: A,** never worded as how they feel about you.
 42. **A jury-house door on the objectives card's jury strip** (it needs a panel flag), or keep the tile at three and the row at the Final 2? **Recommended: the strip door.**
 43. **Final case narratives.** (A) keep the five built ones and borrow the look; (B) re-theme to Adaptability and Underdog Survival (the trait table, saved theme keys, the jury term and every pin change). **Recommended: A.**
-44. **The résumé's quote slot.** (A) the chosen claim unquoted, then the locked speech's opening after the lock; (B) your creator bio. **Recommended: A.**
+44. **The résumé's quote slot.** (A) the chosen claim unquoted, then the locked speech's opening after the lock; (B) your creator bio. **Recommended: A.** *(Since E1, 2026-12-25: before the lock the claim reads on its narrative's row only; the opening is quoted after it.)*
 45. **A broken promise as a signature moment?** (A) no; (B) yes (it changes the committed validator and scores in the jury term). **Recommended: A.**
 46. **The Final 2 objectives card.** (A) under finale rules, 'Prepare your final case' leads and replaces 'Answer the jury's questions', as the mockup shows; (B) a fourth row. **Recommended: A.**
 

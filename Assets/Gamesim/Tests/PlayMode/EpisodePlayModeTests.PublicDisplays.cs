@@ -55,6 +55,7 @@ namespace Gamesim.Tests.PlayMode
             yield return Frames(3);
             Assert.That(director.IsHouseUnderChrome,Is.True,"The real result still owns the house view.");
             AssertYardPublicWords(yardCanvas,lettering,scenery,true,false,"under the committed result, with no attempt board drawn");
+            AssertDiarySigns(DiaryRoomSigns(),true,"under the committed result: they yield to a board, not to every panel");
             Assert.That(displays.HeadOfHouseholdId,Is.EqualTo(hoh.id));
             Assert.That(displays.HeadOfHouseholdName,Is.EqualTo(hoh.name));
             Assert.That(displays.YardText,Does.Contain(hoh.name));

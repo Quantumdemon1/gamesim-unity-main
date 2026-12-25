@@ -56,7 +56,12 @@ namespace Gamesim.Episode
             if (publicDisplays == null) publicDisplays = HousePublicDisplays.Find(gameObject.scene);
             // Public yard lettering follows the same owner as the arena's sign: the board,
             // committed result and other panels. An attempt's canvas-off world view still draws it.
-            if (publicDisplays != null && publicDisplays.isActiveAndEnabled) publicDisplays.SetCompetitionBoardDrawn(arenaUnder);
+            if (publicDisplays != null && publicDisplays.isActiveAndEnabled)
+            {
+                publicDisplays.SetCompetitionBoardDrawn(arenaUnder);
+                // The diary room's signs yield to the board alone: under its own panels the room is what is looked at.
+                publicDisplays.SetBoardOverTheHouse(boardDrawn);
+            }
             if (roomLabels != null) roomLabels.Hidden = under;
             // Explicitly: a missing component is Unity's fake null in the editor, which ?? keeps.
             if (overlayPass == null)

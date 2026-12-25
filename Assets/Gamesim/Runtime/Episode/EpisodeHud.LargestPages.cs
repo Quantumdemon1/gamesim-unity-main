@@ -105,17 +105,22 @@ namespace Gamesim.Episode
             // The one pager row (PagerRow), with where the page is in a box 1.3 times its size or more.
             PagerRow(row, width, height, 110f * s, PreviousPageCaption, NextPageCaption, LargestPageCountName,
                 "Page " + (page + 1) + " of " + pages, page, pages, Turn);
-            // A turn keeps the keyboard on the pager: the control pressed when this page has it, else the other.
-            if (largestTurned)
-            {
-                largestTurned = false;
-                string stay = preferredSelection == NextPageCaption && page < pages - 1 ? NextPageCaption
-                    : preferredSelection == PreviousPageCaption && page > 0 ? PreviousPageCaption
-                    : page < pages - 1 ? NextPageCaption : PreviousPageCaption;
-                preferredSelection = stay;
-                restoreSelection = true;
-            }
+            KeepOnThePager(PreviousPageCaption, NextPageCaption, page, pages);
             return row;
+        }
+
+        /// <summary>
+        /// After a turn, keeps the keyboard on the pager that made it: the control pressed when this
+        /// page has it, else the other. Does nothing on a render no pager asked for.
+        /// </summary>
+        private void KeepOnThePager(string previousCaption, string nextCaption, int page, int pages)
+        {
+            if (!largestTurned) return;
+            largestTurned = false;
+            preferredSelection = preferredSelection == nextCaption && page < pages - 1 ? nextCaption
+                : preferredSelection == previousCaption && page > 0 ? previousCaption
+                : page < pages - 1 ? nextCaption : previousCaption;
+            restoreSelection = true;
         }
 
         /// <summary>

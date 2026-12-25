@@ -62,7 +62,11 @@ namespace Gamesim.Episode
         public const string StudySneakCaption = "Sneak a peek at production notes";
         public const string StudyConfirmCaption = "Confirm study · use 1 action";
         public const string StudyCancelCaption = WayOut.BackPrefix + "the diary (study discarded)";
-        public const string SimulateCompetitionCaption = "Simulate competition · weighted rules";
+        /// <summary>
+        /// What it does is the card's own line, in the player's words (CompetitionWords.SimulateDescription); the caption
+        /// used to add "weighted rules", which is the engine's word for the same thing.
+        /// </summary>
+        public const string SimulateCompetitionCaption = "Simulate this competition";
         /// <summary>
         /// Throwing is a real strategic option in the reference build, sitting beside playing and
         /// simulating. It is a competition entered at the floor rather than a refusal to enter.

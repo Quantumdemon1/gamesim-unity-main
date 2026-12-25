@@ -8,6 +8,7 @@ using Gamesim.Simulation;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -39,9 +40,10 @@ namespace Gamesim.Tests.PlayMode
 
         /// <summary>
         /// The final case: its door after the questioning's controls and before the jury house's;
-        /// the narratives, the résumé, the moments, the lock waiting on a whole choice, at both text
-        /// sizes; the lock the one commit, back to the panel; the argument read back; the speech
-        /// editor filled with it when the speeches open.
+        /// the narratives, the résumé, the moments page by page, the lock waiting on a whole choice, at
+        /// every text size, and one page of it on the 16:9 frame at the resting text (UI-UX-PASS-PLAN
+        /// E1); the chosen narrative's own moments first; the lock the one commit, back to the panel;
+        /// the argument read back; the speech editor filled with it when the speeches open.
         /// </summary>
         [UnityTest]
         public IEnumerator Endgame_TheFinalCaseLocksAnArgumentAndFillsTheSpeech()
@@ -78,20 +80,20 @@ namespace Gamesim.Tests.PlayMode
                 Assert.That(words, Does.Contain("PREPARE YOUR FINAL CASE").And.Contain("YOUR SEASON RÉSUMÉ"));
                 foreach (var theme in FinalArgument.Themes)
                     Assert.That(ButtonWithCaption(FinalArgument.Label(theme)).transform.IsChildOf(LastActive(EpisodeHud.FinalCaseThemesName)), Is.True, theme);
-                foreach (var moment in moments)
-                    Assert.That(ButtonWithCaption(moment.text).transform.IsChildOf(LastActive(EpisodeHud.FinalCaseMomentsName)), Is.True, moment.reference);
+                string where = "The final case" + (larger ? " " + TextScales.At(textSize) : "");
+                yield return ReadTheMoments(state, moments, where);
                 Assert.That(ButtonWithCaptionOrNull(EpisodeDirector.LockArgumentCaption).interactable, Is.False, "Nothing chosen, nothing to lock.");
                 AssertDecisionCopyFits(LastActive(EpisodeHud.FinalCaseThemesName));
                 AssertDecisionCopyFits(LastActive(EpisodeHud.FinalCaseResumeName));
-                AssertTheFinalCaseScreen(state, panel, moments, required);
-                string where = "The final case" + (larger ? " " + TextScales.At(textSize) : "");
+                panel = LastActive("Episode panel");
+                AssertTheFinalCaseScreen(panel, required, larger);
                 AssertEveryLabelDraws(where, panel);
-                AssertAStationScreen(where);
+                AssertAStationScreen(where, larger);
                 var back = AssertTheFinalCasesOneWayBack(EpisodeDirector.FinalCaseBackCaption(director.Snapshot, false), where);
                 Assert.That(WayOut.CaptionOf(back), Is.EqualTo(EpisodeDirector.BackToQuestioningCaption), "Opened over the questioning, back to it.");
                 if (Application.isBatchMode)
                     yield return CaptureFraming("endgame-final-case" + TextScales.Suffix(textSize), settle: false,
-                        inspect: frame => LogTheFit(where + " on the 16:9 frame"));
+                        inspect: frame => AssertTheMomentPagesHold(where + " on the 16:9 frame", larger));
                 Hud.DecisionPageBackControl.onClick.Invoke();
                 yield return Frames(1);
                 Assert.That(director.InFinalCase, Is.False);
@@ -116,26 +118,44 @@ namespace Gamesim.Tests.PlayMode
                 Assert.That(other.GetComponentsInChildren<Image>().Count(image => image.name == "Choice ring"), Is.EqualTo(1), theme + " is a choice,");
                 Assert.That(other.GetComponentsInChildren<Image>().Any(image => image.name == "Chosen mark"), Is.False, theme + " not the one chosen.");
             }
-            // The quote slot (decision 44): the claim, unquoted.
-            string resume = Words(LastActive(EpisodeHud.FinalCaseResumeName));
-            Assert.That(resume, Does.Contain(FinalArgument.Claim(FinalArgument.Cerebral)).And.Not.Contain("“"), "The chosen claim, in the player's own résumé.");
-            foreach (var moment in moments.Take(required))
+            // The claim reads on its narrative's own row, unquoted, and is not said again a column
+            // away: the résumé quotes the player once there is a speech to quote (decision 44).
+            string claim = FinalArgument.Claim(FinalArgument.Cerebral);
+            Assert.That(Words((RectTransform)chosen.transform), Does.Contain(claim).And.Not.Contain("“"), "The chosen claim, on its own row.");
+            Assert.That(Words(LastActive(EpisodeHud.FinalCaseResumeName)), Does.Not.Contain(claim), "And only there.");
+            // What the lock makes final is said before it: the jury counts only the moments that back the story.
+            Assert.That(Words(LastActive("Section head · 3 · SIGNATURE MOMENTS")), Does.Contain(
+                moments.Any(moment => moment.theme == FinalArgument.Cerebral) ? "that back your story count." : "so none counts."), "What counts with the jury.");
+            // The narrative's own moments lead, and every other one follows them. The choice runs from
+            // the first page to the last moment of all, and a turned page keeps what is chosen.
+            var ordered = FinalArgument.InOrderFor(moments, FinalArgument.Cerebral);
+            yield return ReadTheMoments(state, ordered, "The final case with a narrative chosen");
+            var picked = ordered.Take(required - 1).Append(ordered.Last()).ToList();
+            foreach (var moment in picked)
             {
                 Assert.That(ButtonWithCaptionOrNull(EpisodeDirector.LockArgumentCaption).interactable, Is.False, "Not until the choice is whole.");
+                yield return TurnToTheMoment(moment);
                 ButtonWithCaption(moment.text).onClick.Invoke();
                 yield return Frames(1);
+                Assert.That(FindButton(moment.text).GetComponentsInChildren<Image>().Any(image => image.name == "Chosen mark"), Is.True,
+                    "The card's ring is filled, on the page it was pressed on.");
             }
             // The tray holds them in the order they were chosen, by title, never by their own words.
             var tray = LastActive(EpisodeHud.FinalCaseTrayName);
-            var picked = moments.Take(required).ToList();
             for (int i = 0; i < picked.Count; i++)
             {
                 string slot = Words((RectTransform)tray.Find(EpisodeHud.FinalCaseSlotPrefix + (i + 1)));
                 Assert.That(slot, Does.Contain(FinalArgument.Title(picked[i].reference)), "Slot " + (i + 1) + " is the moment chosen " + (i + 1) + ".");
                 Assert.That(slot, Does.Not.Contain(picked[i].text), "A slot is not a second copy of the card's caption.");
-                Assert.That(FindButton(picked[i].text).GetComponentsInChildren<Image>().Any(image => image.name == "Chosen mark"), Is.True, "The card's ring is filled.");
             }
             Assert.That(Words(tray), Does.Contain(required + " / " + required + " selected"));
+            Assert.That(Words(LastActive("Section head · 3 · SIGNATURE MOMENTS")),
+                Does.Contain(FinalArgument.ChoiceLine(ordered, picked.Select(moment => moment.reference).ToList(), FinalArgument.Cerebral)),
+                "With the choice whole and the lock open, how many of them will count.");
+            AssertDecisionCopyFits(tray);
+            if (Application.isBatchMode)
+                yield return CaptureFraming("endgame-final-case-chosen", settle: false,
+                    inspect: frame => AssertTheMomentPagesHold("The final case, chosen, on the 16:9 frame", false));
             long revision = director.Snapshot.revision;
             Assert.That(director.Snapshot.finalArgument, Is.Null, "Choosing commits nothing.");
             var lockButton = ButtonWithCaption(EpisodeDirector.LockArgumentCaption);
@@ -145,7 +165,7 @@ namespace Gamesim.Tests.PlayMode
             state = director.Snapshot;
             Assert.That(state.revision, Is.EqualTo(revision + 1), "The lock is the one commit.");
             Assert.That(state.finalArgument.theme, Is.EqualTo(FinalArgument.Cerebral));
-            Assert.That(state.finalArgument.momentRefs, Is.EqualTo(moments.Take(required).Select(m => m.reference)));
+            Assert.That(state.finalArgument.momentRefs, Is.EqualTo(picked.Select(m => m.reference)));
             Assert.That(director.InFinalCase, Is.False, "Back to the panel.");
             Assert.That(ButtonWithCaption(EpisodeHud.JurySkipCaption), Is.Not.Null);
 
@@ -158,8 +178,12 @@ namespace Gamesim.Tests.PlayMode
                 "Once locked, the quote slot is the speech's opening.");
             Assert.That(LastActive(EpisodeHud.FinalCaseTrayName), Is.Null, "The tray goes with the lock.");
             string locked = Words(LastActive(EpisodeHud.FinalCaseMomentsName));
-            foreach (var moment in moments.Take(required)) Assert.That(locked, Does.Contain(moment.text), "The locked moments read back.");
+            foreach (var moment in picked) Assert.That(locked, Does.Contain(moment.text), "The locked moments read back.");
             Assert.That(LastActive(EpisodeHud.FinalCaseMomentsName).GetComponentsInChildren<Button>(), Is.Empty, "Read back, not chosen again.");
+            Assert.That(LastActive(EpisodeHud.FinalCaseMomentPagerName), Is.Null, "All of them at once, with nothing to turn.");
+            if (Application.isBatchMode)
+                yield return CaptureFraming("endgame-final-case-locked", settle: false,
+                    inspect: frame => AssertItHolds("The locked case on the 16:9 frame"));
             AssertTheFinalCasesOneWayBack(EpisodeDirector.FinalCaseBackCaption(director.Snapshot, false), "The locked case")
                 .onClick.Invoke();
             yield return Frames(1);
@@ -179,12 +203,114 @@ namespace Gamesim.Tests.PlayMode
         }
 
         /// <summary>
+        /// The moments of the final case, a page at a time (UI-UX-PASS-PLAN E1): every one of
+        /// <paramref name="expected"/> once and in that order, each a control on the moments' own column
+        /// with the face it is about; the ways to turn only where there is somewhere to go, with the
+        /// count between them and the page. Leaves the screen on the first page, as it found it.
+        /// </summary>
+        private IEnumerator ReadTheMoments(EpisodeState state, IList<FinalArgument.Moment> expected, string where)
+        {
+            var read = new List<string>();
+            int page = 1;
+            for (; page <= expected.Count; page++)
+            {
+                var grid = LastActive(EpisodeHud.FinalCaseMomentsName);
+                var shown = grid.GetComponentsInChildren<Button>().Select(button => button.name).ToArray();
+                Assert.That(shown, Is.Not.Empty, where + ": page " + page + " of the moments has some.");
+                read.AddRange(shown);
+                foreach (var caption in shown)
+                {
+                    var moment = expected.Single(m => m.text == caption);
+                    var card = ButtonWithCaption(caption);
+                    Assert.That(card.transform.IsChildOf(grid), Is.True, moment.reference);
+                    Assert.That(card.GetComponentsInChildren<CharacterPortraitBinding>(true),
+                        Has.Length.EqualTo(FinalArgument.SubjectOf(state, moment.reference) != null ? 1 : 0), moment.reference + "'s face, from the portrait studio.");
+                }
+                AssertDecisionCopyFits(grid);
+                Assert.That(ButtonWithCaptionOrNull(EpisodeHud.PreviousMomentsCaption) != null, Is.EqualTo(page > 1), where + ": a way back from a later page only.");
+                if (ButtonWithCaptionOrNull(EpisodeHud.NextMomentsCaption) == null) break;
+                ButtonWithCaption(EpisodeHud.NextMomentsCaption).onClick.Invoke();
+                yield return Frames(2);
+                AssertTheTurnShowsItsCards(EpisodeHud.NextMomentsCaption, EpisodeHud.PreviousMomentsCaption, where + ", page " + (page + 1) + " of the moments");
+            }
+            Assert.That(read, Is.EqualTo(expected.Select(moment => moment.text)), where + ": every moment once, in its order.");
+            var count = LastActive(EpisodeHud.FinalCaseMomentCountName);
+            if (page == 1) Assert.That(count, Is.Null, where + ": one page of moments has nothing to turn.");
+            else Assert.That(count.GetComponent<TMP_Text>().text, Is.EqualTo(page + " of " + page), where + ": the last page says so.");
+            for (; page > 1; page--)
+            {
+                ButtonWithCaption(EpisodeHud.PreviousMomentsCaption).onClick.Invoke();
+                yield return Frames(2);
+                AssertTheTurnShowsItsCards(EpisodeHud.PreviousMomentsCaption, EpisodeHud.NextMomentsCaption, where + ", back on page " + (page - 1) + " of the moments");
+            }
+        }
+
+        /// <summary>
+        /// What a turn of the moments leaves, before anything scrolls for the test: the keyboard on the
+        /// pager, on the way <paramref name="pressed"/> while there is more that way and on the
+        /// <paramref name="other"/> when there is not, and the cards turned to in view, at every text size.
+        /// </summary>
+        private void AssertTheTurnShowsItsCards(string pressed, string other, string where)
+        {
+            AssertTheKeyboardIsOn(ButtonWithCaptionOrNull(pressed) != null ? pressed : other, where);
+            var window = ScreenRect((RectTransform)LastActive("Episode content").parent);
+            var cards = ScreenRect(LastActive(EpisodeHud.FinalCaseMomentsName));
+            Assert.That(cards.yMin, Is.GreaterThanOrEqualTo(window.yMin - 1f), where + ": the last of its cards is in view,");
+            Assert.That(cards.yMax, Is.LessThanOrEqualTo(window.yMax + 1f), where + ": and the first.");
+        }
+
+        /// <summary>That the keyboard is on the control named <paramref name="caption"/>: a turned page keeps it on its pager.</summary>
+        private static void AssertTheKeyboardIsOn(string caption, string where)
+        {
+            var selected = EventSystem.current.currentSelectedGameObject;
+            Assert.That(selected != null ? selected.name : "nothing", Is.EqualTo(caption), where + ": the keyboard is on the pager.");
+        }
+
+        /// <summary>Turns the moments' pages on until the one with <paramref name="moment"/>'s card.</summary>
+        private IEnumerator TurnToTheMoment(FinalArgument.Moment moment)
+        {
+            while (ButtonWithCaptionOrNull(moment.text) == null)
+            {
+                Assert.That(ButtonWithCaptionOrNull(EpisodeHud.NextMomentsCaption), Is.Not.Null, "No later page has " + moment.reference + ".");
+                ButtonWithCaption(EpisodeHud.NextMomentsCaption).onClick.Invoke();
+                yield return Frames(1);
+            }
+        }
+
+        /// <summary>
+        /// That the screen is one page (UI-UX-PASS-PLAN E1) whichever page of the moments it shows, from
+        /// the first, turned in place: a render is synchronous, and a capture's canvas goes with the
+        /// capture. Leaves it on the first. At the larger text the screen scrolls, and this logs how far.
+        /// </summary>
+        private void AssertTheMomentPagesHold(string where, bool larger)
+        {
+            if (larger) { LogTheFit(where); return; }
+            for (Button back; (back = ButtonWithCaptionOrNull(EpisodeHud.PreviousMomentsCaption)) != null;) back.onClick.Invoke();
+            int page = 1;
+            AssertItHolds(where);
+            for (Button next; (next = ButtonWithCaptionOrNull(EpisodeHud.NextMomentsCaption)) != null; page++)
+            {
+                next.onClick.Invoke();
+                AssertItHolds(where + ", page " + (page + 1) + " of the moments");
+            }
+            for (; page > 1; page--) ButtonWithCaptionOrNull(EpisodeHud.PreviousMomentsCaption).onClick.Invoke();
+        }
+
+        /// <summary>That nothing on the screen waits under a scroll: its column is no taller than its viewport.</summary>
+        private void AssertItHolds(string where)
+        {
+            LogTheFit(where);
+            var content = LastActive("Episode content");
+            Assert.That(content.rect.height, Is.LessThanOrEqualTo(((RectTransform)content.parent).rect.height + .5f), where + " is one page.");
+        }
+
+        /// <summary>
         /// MOCKUP-PASS M15's frame, before anything is chosen: the station's band names the screen
         /// and its hint is gone; the narratives, the résumé and the moments are the columns' own; the
-        /// tray has a slot for each moment to choose; each moment's card carries the face it is
-        /// about; the lock's capitals are its style, not its words; and the cards and the tray fit.
+        /// tray has a slot for each moment to choose; the lock's capitals are its style, not its
+        /// words; and the cards and the tray fit.
         /// </summary>
-        private void AssertTheFinalCaseScreen(EpisodeState state, RectTransform panel, List<FinalArgument.Moment> moments, int required)
+        private void AssertTheFinalCaseScreen(RectTransform panel, int required, bool larger)
         {
             Assert.That(Words(LastActive("Phase band")), Does.Contain("PREPARE YOUR FINAL CASE"), "The band names the screen.");
             Assert.That(panel.Find(EpisodeHud.PanelHintName).gameObject.activeSelf, Is.False, "The station's hint goes, as a house event's does.");
@@ -192,19 +318,21 @@ namespace Gamesim.Tests.PlayMode
             Assert.That(columns, Is.Not.Null);
             foreach (var part in new[] { EpisodeHud.FinalCaseThemesName, EpisodeHud.FinalCaseResumeName, EpisodeHud.FinalCaseMomentsName })
                 Assert.That(LastActive(part).IsChildOf(columns), Is.True, part + " is one of the columns'.");
-            Assert.That(Words(LastActive(EpisodeHud.FinalCaseResumeName)), Does.Contain("COMPETITION WINS").And.Contain("NOMINATIONS SURVIVED")
-                .And.Contain("WEEKS IN THE HOUSE").And.Contain("KEY WEEKS"));
+            string resume = Words(LastActive(EpisodeHud.FinalCaseResumeName));
+            Assert.That(resume, Does.Contain("COMPETITION WINS").And.Contain("NOMINATIONS SURVIVED").And.Contain("WEEKS IN THE HOUSE")
+                .And.Contain("WEEKS IN POWER").And.Contain("MAJOR MOVES").And.Contain("KEY ALLIANCES").And.Contain("BETRAYALS").And.Contain(" against you"),
+                "The four numbers and the three lists, however much of each the column holds.");
+            // Beside the other columns the key weeks give way first (UI-UX-PASS-PLAN E1): until the lock
+            // they are moments the cards next to them name, and the last is in the head. Under them the
+            // résumé is whole.
+            if (larger) Assert.That(resume, Does.Contain("KEY WEEKS"));
             var tray = LastActive(EpisodeHud.FinalCaseTrayName);
             Assert.That(tray, Is.Not.Null, "The tray waits for the moments.");
             for (int i = 1; i <= required; i++) Assert.That(tray.Find(EpisodeHud.FinalCaseSlotPrefix + i), Is.Not.Null, "Slot " + i);
             Assert.That(tray.GetComponentsInChildren<Button>(), Is.Empty, "Nothing on the tray is a control.");
-            foreach (var moment in moments)
-                Assert.That(FindButton(moment.text).GetComponentsInChildren<CharacterPortraitBinding>(true),
-                    Has.Length.EqualTo(FinalArgument.SubjectOf(state, moment.reference) != null ? 1 : 0), moment.reference + "'s face, from the portrait studio.");
             var lockLabel = FindButton(EpisodeDirector.LockArgumentCaption).GetComponentsInChildren<TMP_Text>()
                 .Single(text => text.text == EpisodeDirector.LockArgumentCaption);
             Assert.That(lockLabel.fontStyle & FontStyles.UpperCase, Is.EqualTo(FontStyles.UpperCase), "Capitals by style; the caption is unchanged.");
-            AssertDecisionCopyFits(LastActive(EpisodeHud.FinalCaseMomentsName));
             AssertDecisionCopyFits(tray);
         }
 
@@ -212,10 +340,11 @@ namespace Gamesim.Tests.PlayMode
         /// A station screen - the final case, the jury house - is a screen of its own (UI-UX-PASS-PLAN
         /// E0): on the strategy stage, with nothing pinned under it - at three the window's way on and
         /// its unused-actions note used to stand over the columns and cut them - so its scroll runs to
-        /// the stage's foot and its content has the frame's room. Logs how far the column runs past
-        /// its viewport, so a run says what the frame holds.
+        /// the stage's foot and its content has the frame's room. At the resting text it is one page
+        /// on the canvas the suites run on (E1); at a <paramref name="larger"/> size it scrolls, and
+        /// this logs how far. An editor's own window can be any shape, so there it is only logged.
         /// </summary>
-        private void AssertAStationScreen(string where)
+        private void AssertAStationScreen(string where, bool larger)
         {
             Canvas.ForceUpdateCanvases();
             Assert.That(Hud.CurrentActivityLayout, Is.EqualTo(EpisodeHud.ActivityLayout.Strategy), where + " takes the strategy stage.");
@@ -228,7 +357,8 @@ namespace Gamesim.Tests.PlayMode
             var content = LastActive("Episode content");
             var viewport = (RectTransform)content.parent;
             Assert.That(ScreenRect(viewport).yMin - ScreenRect(panel).yMin, Is.LessThan(40f), where + "'s scroll runs to the stage's foot.");
-            LogTheFit(where);
+            if (larger || !Application.isBatchMode) LogTheFit(where);
+            else AssertItHolds(where);
         }
 
         /// <summary>How far the panel's column runs past its viewport, for the log: a scroll, or a screen that holds.</summary>
@@ -327,24 +457,27 @@ namespace Gamesim.Tests.PlayMode
                 Assert.That(ButtonWithCaptionOrNull(EpisodeDirector.LockArgumentCaption), Is.Null, "No lock before the Final 2.");
                 foreach (var theme in FinalArgument.Themes)
                     Assert.That(ButtonWithCaption(FinalArgument.Label(theme)).transform.IsChildOf(LastActive(EpisodeHud.FinalCaseThemesName)), Is.True, theme);
-                foreach (var moment in moments)
-                    Assert.That(ButtonWithCaption(moment.text).transform.IsChildOf(LastActive(EpisodeHud.FinalCaseMomentsName)), Is.True, moment.reference);
+                string where = "The final case at three" + (larger ? " " + TextScales.At(textSize) : "");
+                if (moments.Count > 0) yield return ReadTheMoments(before, moments, where);
                 AssertDecisionCopyFits(LastActive(EpisodeHud.FinalCaseThemesName));
                 AssertDecisionCopyFits(LastActive(EpisodeHud.FinalCaseResumeName));
-                string where = "The final case at three" + (larger ? " " + TextScales.At(textSize) : "");
-                AssertEveryLabelDraws(where, panel);
+                AssertEveryLabelDraws(where, LastActive("Episode panel"));
                 // A station screen at three (UI-UX-PASS-PLAN E0): the window's way on and its
                 // unused-actions note, which cut the columns at the bar, are not pinned under it.
-                AssertAStationScreen(where);
+                AssertAStationScreen(where, larger);
                 AssertTheFinalCasesOneWayBack(EpisodeDirector.BackToPreparationCaption, where);
                 if (Application.isBatchMode)
                     yield return CaptureFraming("endgame-final-case-three" + TextScales.Suffix(textSize), settle: false,
-                        inspect: frame => LogTheFit(where + " on the 16:9 frame"));
+                        inspect: frame => AssertTheMomentPagesHold(where + " on the 16:9 frame", larger));
 
                 // Choosing is view state: nothing commits, and closing lets it go.
                 ButtonWithCaption(FinalArgument.Label(FinalArgument.Social)).onClick.Invoke();
                 yield return Frames(1);
-                if (moments.Count > 0) { ButtonWithCaption(moments[0].text).onClick.Invoke(); yield return Frames(1); }
+                if (moments.Count > 0)
+                {
+                    ButtonWithCaption(FinalArgument.InOrderFor(moments, FinalArgument.Social)[0].text).onClick.Invoke();
+                    yield return Frames(1);
+                }
                 Assert.That(FindButton(FinalArgument.Label(FinalArgument.Social)).GetComponentsInChildren<Image>().Any(image => image.name == "Chosen mark"), Is.True);
                 AssertEquivalent(before, director.Snapshot);
                 // With a choice made, the way back says truthfully that leaving lets it go.

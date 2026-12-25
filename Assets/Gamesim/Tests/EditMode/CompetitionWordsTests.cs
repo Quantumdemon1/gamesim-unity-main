@@ -92,7 +92,10 @@ namespace Gamesim.Tests.EditMode
                 Assert.That(CompetitionWords.SimulateDescription(rules), Does.StartWith("Let the day decide"));
                 Assert.That(CompetitionWords.ThrowDescription(rules), Does.StartWith("You compete to lose"));
                 foreach (string words in new[] { CompetitionWords.SimulateDescription(rules), CompetitionWords.ThrowDescription(rules),
-                    CompetitionWords.PerformanceRule("0–3", false), CompetitionWords.PerformanceRule("0–3", true), CompetitionWords.EarnedRule(3) })
+                    CompetitionWords.PerformanceRule("0–3", false), CompetitionWords.PerformanceRule("0–3", true), CompetitionWords.EarnedRule(3),
+                    CompetitionWords.AttemptRule(false), CompetitionWords.AttemptRule(true), CompetitionWords.QuizLeaveRule,
+                    CompetitionWords.RankedDescription, CompetitionWords.QuizRankedDescription, CompetitionWords.RankedPolicy,
+                    CompetitionWords.QuizRankedPolicy, CompetitionWords.RankedFinish, CompetitionWords.LeavingDoes(false), CompetitionWords.LeavingDoes(true) })
                     AssertNoJargon(words);
             }
             Assert.That(CompetitionWords.ThrowDescription(4), Does.Contain("about nine times in ten"), "The pin the play-mode suite reads the throw by.");
@@ -102,6 +105,26 @@ namespace Gamesim.Tests.EditMode
             Assert.That(CompetitionWords.EarnedRule(3), Does.StartWith("Play it, let the day decide or take the accessible alternative:"),
                 "The three ways in that keep what was earned; a throw gives it up, and its own card says so.");
             Assert.That(CompetitionWords.EarnedRule(3), Does.Not.Contain("However you enter"));
+        }
+
+        /// <summary>
+        /// The real attempt's words say what happens to the board when the player leaves it: it waits, except a quiz's
+        /// after its first answer, whose words never promise that it does.
+        /// </summary>
+        [Test]
+        public void TheRealAttemptSaysWhatLeavingItDoes()
+        {
+            foreach (string words in new[] { CompetitionWords.AttemptRule(false), CompetitionWords.RankedDescription, CompetitionWords.RankedPolicy })
+                Assert.That(words, Does.Contain("same board waits for you"), words);
+            Assert.That(CompetitionWords.LeavingDoes(false), Does.Contain("same board will be waiting"));
+            var counted = new[] { CompetitionWords.QuizRankedDescription, CompetitionWords.QuizRankedPolicy, CompetitionWords.QuizLeaveRule, CompetitionWords.LeavingDoes(true) };
+            foreach (string words in counted.Concat(new[] { CompetitionWords.AttemptRule(true) }))
+                Assert.That(words, Does.Not.Contain("same board"), "An answered quiz is counted when it is left: " + words);
+            foreach (string words in counted) Assert.That(words, Does.Contain("as it stands"), words);
+            foreach (bool quiz in new[] { false, true })
+                Assert.That(CompetitionWords.AttemptRule(quiz), Does.StartWith("Practice never changes your season.").And.Contain("Pausing stops the clock"));
+            foreach (string words in new[] { CompetitionWords.RankedDescription, CompetitionWords.QuizRankedDescription })
+                Assert.That(words, Does.StartWith("This one counts."), words);
         }
 
         /// <summary>
@@ -180,7 +203,7 @@ namespace Gamesim.Tests.EditMode
 
         private static void AssertNoJargon(string words)
         {
-            foreach (string jargon in new[] { "seeded", "Weighted", "weighted stat", "LEGACY RULES", "statistics", "/5", "composite" })
+            foreach (string jargon in new[] { "seeded", "Weighted", "weighted", "Ranked", "ranked", "commit", "LEGACY RULES", "statistics", "/5", "composite" })
                 Assert.That(words, Does.Not.Contain(jargon), "'" + jargon + "' in the player's words: " + words);
         }
 

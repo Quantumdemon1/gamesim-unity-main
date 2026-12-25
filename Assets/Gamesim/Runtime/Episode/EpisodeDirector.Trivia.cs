@@ -15,12 +15,6 @@ namespace Gamesim.Episode
     /// </summary>
     public sealed partial class EpisodeDirector
     {
-        /// <summary>The briefing's rule for a ranked quiz that is left part-way.</summary>
-        internal const string TriviaLeaveRule = "Leave a ranked quiz after your first answer and it counts as it stands: questions not answered are wrong.";
-
-        /// <summary>The ranked card's line under its caption for the trivia.</summary>
-        internal const string TriviaRankedDescription = "Ranked. Once you answer, leaving counts the quiz as it stands; pause stops the clock.";
-
         /// <summary>The run a leave has already tried to commit: a refused commit then lets the next leave go back.</summary>
         private MiniGameRun triviaLockedIn;
 

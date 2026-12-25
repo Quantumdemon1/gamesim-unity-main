@@ -174,7 +174,7 @@ namespace Gamesim.Tests.PlayMode
             Assert.That(cancelled, Is.Zero, "The first Escape in a ranked attempt does not throw it away.");
             Assert.That(screen.Paused, Is.True);
             AssertSelected("Cancel attempt");
-            Assert.That(Text("Countdown detail").text, Does.Contain("again"));
+            Assert.That(Text("Countdown detail").text, Does.Contain("again").And.Contain(CompetitionWords.LeavingDoes(false)));
             yield return KeyPress(Key.Escape);
             Assert.That(cancelled, Is.EqualTo(1), "The second leaves.");
 

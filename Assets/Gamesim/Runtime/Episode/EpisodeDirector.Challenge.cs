@@ -224,19 +224,18 @@ namespace Gamesim.Episode
             {
                 "Competing: " + string.Join(", ", field.Select(c => c.name)) + ".",
                 definition?.Summary,
-                "Rules " + state.competitionRulesVersion + ". Practice cannot alter your season. Ranked attempts use the same board after cancel or reload. "
-                    + "Pause stops the clock, including when this window loses focus.",
+                CompetitionWords.AttemptRule(game == CompetitionMiniGames.Kind.Trivia),
                 // In the player's words (CompetitionWords; UI-UX-PASS-PLAN C0): what performance is
                 // worth in the game's own measure, and that who they are and the day decide the rest.
                 CompetitionWords.PerformanceRule(PerformanceRange(state), state.phase == EpisodePhase.FinalHoHPart1),
             };
             if (state.competitionRulesVersion >= 3) rules.Add(CompetitionWords.EarnedRule(state));
-            if (game == CompetitionMiniGames.Kind.Trivia) rules.Add(TriviaLeaveRule);
+            if (game == CompetitionMiniGames.Kind.Trivia) rules.Add(CompetitionWords.QuizLeaveRule);
             hud.CompetitionActions("Practice this competition", () => StartChallenge(state, true), rules);
 
             hud.Section("COMPETE FOR REAL");
             hud.OptionCard(CompetitionMiniGames.EnterCaption(game),
-                game == CompetitionMiniGames.Kind.Trivia ? TriviaRankedDescription : "Ranked. The same board after a cancel or a reload; pause stops the clock.", "trophy",
+                game == CompetitionMiniGames.Kind.Trivia ? CompetitionWords.QuizRankedDescription : CompetitionWords.RankedDescription, "trophy",
                 () => StartChallenge(state), compact: true);
             bool widened = state.competitionRulesVersion >= CompetitionRules.Widened;
             hud.OptionCard(AccessibleCompetitionCaption(state.competitionRulesVersion),
@@ -447,7 +446,7 @@ namespace Gamesim.Episode
                 // Everybody the result ranks under the player lets go with them.
                 EndCompetitionDropouts();
                 competitionScreen.SetArenaStatus(CompetitionDropoutsLine() ?? competitionArenaStatus);
-                competitionScreen.ShowRankedFinish("Your result goes to the standings in a moment. Scores commit once.");
+                competitionScreen.ShowRankedFinish(CompetitionWords.RankedFinish);
                 challengeFinishHold = RankedFinishSeconds;
             }
         }

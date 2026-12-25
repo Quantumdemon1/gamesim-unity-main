@@ -656,6 +656,9 @@
     <Compile Include="$(EditMode)TuningCopyTests.cs" />
     <Compile Include="$(RootDir)Assets/Gamesim/Runtime/Presentation/FinalChoiceWords.cs" />
     <Compile Include="$(EditMode)FinalChoiceWordsTests.cs" />
+    <!-- How the jury house's two views stand a jury of any size in their pages (UI-UX-PASS-PLAN E1): arithmetic, with nothing of Unity's in it. -->
+    <Compile Include="$(RootDir)Assets/Gamesim/Runtime/Presentation/JuryHouseLayout.cs" />
+    <Compile Include="$(EditMode)JuryHouseLayoutTests.cs" />
     <!-- Pick, then commit (UI-UX-PLAN O1): the commit's caption, its command and when a pick holds. -->
     <Compile Include="$(RootDir)Assets/Gamesim/Runtime/Presentation/DecisionPick.cs" />
     <Compile Include="$(EditMode)DecisionPickTests.cs" />

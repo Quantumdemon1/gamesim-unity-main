@@ -225,6 +225,41 @@ namespace Gamesim.Simulation
         }
 
         /// <summary>
+        /// The moments in the order the final case's screen shows them (UI-UX-PASS-PLAN E1): the ones
+        /// that back <paramref name="theme"/> first, each group in the record's own order, and the
+        /// record's order while no narrative is chosen. An order to read them in and nothing more:
+        /// every moment is still there, and the lock takes any of them, whatever it backs.
+        /// </summary>
+        public static List<Moment> InOrderFor(IEnumerable<Moment> moments, string theme) =>
+            (moments ?? Enumerable.Empty<Moment>()).OrderBy(moment => theme != null && moment.theme == theme ? 0 : 1).ToList();
+
+        /// <summary>
+        /// The line over the moments on the final case's screen (UI-UX-PASS-PLAN E1): how many to choose, of how
+        /// many; once a narrative is chosen, that the jury counts only the moments that back it (<see cref="Term"/>),
+        /// as the lock is final; and with the choice full, how many of the <paramref name="chosen"/> count where not
+        /// all do, and how to change it, as another press does nothing then.
+        /// </summary>
+        public static string ChoiceLine(IList<Moment> moments, ICollection<string> chosen, string theme)
+        {
+            int required = Math.Min(MomentCount, moments.Count);
+            if (required == 0) return "None on the record yet.";
+            if (chosen.Count == required)
+            {
+                int backing = theme == null ? required : moments.Count(moment => moment.theme == theme && chosen.Contains(moment.reference));
+                if (required == 1)
+                    return backing == 1 ? "That is your moment. Choose it again to let it go." : "It doesn't back your story, so it won't count.";
+                return (backing == required ? "That is all " + required : backing == 0 ? "None of the " + required + " counts"
+                    : "Only " + backing + " of " + required + (backing == 1 ? " counts" : " count")) + ". Choose one again to let it go.";
+            }
+            if (theme != null && moments.All(moment => moment.theme != theme))
+                return required == 1 ? "It doesn't back your story, so it won't count." : "Choose " + required + ". None backs your story, so none counts.";
+            if (required == 1) return "Choose the one that backs your story.";
+            if (theme != null) return "Choose " + required + ". Only those that back your story count.";
+            return moments.Count == required ? "Choose " + required + " that back your story."
+                : "Choose " + required + " of " + moments.Count + " that back your story.";
+        }
+
+        /// <summary>
         /// Whose face a moment's card carries (MOCKUP-PASS M15): the houseguest the moment is about,
         /// read from the row its reference names - who went home the week the player held the house,
         /// who the veto saved, who the call or the whip count named, who the word was given to, the

@@ -61,7 +61,7 @@ namespace Gamesim.Episode
             contentWidthOverride = width;
         }
 
-        private void ResetColumns() { columns.Clear(); contentWidthOverride = 0f; caseColumns.Clear(); }
+        private void ResetColumns() { columns.Clear(); contentWidthOverride = 0f; caseColumns.Clear(); columnRoom = float.PositiveInfinity; }
 
         private RectTransform columnsRow, mainColumn, sideColumn;
 

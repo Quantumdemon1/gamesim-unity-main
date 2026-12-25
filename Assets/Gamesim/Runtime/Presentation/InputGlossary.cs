@@ -97,7 +97,7 @@ namespace Gamesim.Presentation
             new Row(CompetitionContext, "Competition", "Hit", "Space", "", "Hit the target in the classic reaction game"),
             new Row(CompetitionContext, "Competition", "Hold", "Space", "RT", "Hold on in the endurance game"),
             new Row(CompetitionContext, "Competition", "Pause", "P", "Start", "Pause and resume"),
-            new Row(CompetitionContext, "Competition", "Back", "Esc", "B", "Leave the board; in a ranked attempt the first press asks"),
+            new Row(CompetitionContext, "Competition", "Back", "Esc", "B", "Leave the board; in the real attempt the first press asks"),
             new Row(CompetitionContext, "Competition", "Undo", "Backspace", "X", "Take a letter back in the word game"),
             new Row(CompetitionContext, "Competition", "FocusNext", "Tab", "RB", "The board's next control"),
             new Row(CompetitionContext, "Competition", "FocusPrevious", "Shift+Tab", "LB", "The board's previous control"),

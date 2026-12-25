@@ -47,6 +47,18 @@ namespace Gamesim.Tests.EditMode
             Assert.That(EpisodeDirector.LastMoveLine(state, 7), Does.StartWith(EpisodeDirector.LastMovePrefix));
         }
 
+        /// <summary>The log keeps a promise by its kind's code name; the status line and the board say it in words.</summary>
+        [Test]
+        public void TheLastMoveSaysAPromiseInWords()
+        {
+            var state = FreeTime(3);
+            state.events[0].kind = "promise";
+            state.events[0].text = "You promised FinalTwo to Maya Chen.";
+            Assert.That(EpisodeDirector.StatusLine(state, state.events[0]), Is.EqualTo("You promised a final two to Maya Chen."));
+            Assert.That(EpisodeDirector.LastMoveLine(state, 7), Is.EqualTo("Last move · You promised a final two to Maya Chen."));
+            Assert.That(state.events[0].text, Is.EqualTo("You promised FinalTwo to Maya Chen."), "The saved line is not touched.");
+        }
+
         [Test]
         public void ThereIsNoLastMoveBeforeTheFirstOrForALineTheLogNoLongerHolds()
         {

@@ -148,6 +148,14 @@ namespace Gamesim.Tests.PlayMode
         private static List<MemoryState> WithheldMemories(EpisodeState s) =>
             s.memories.Where(m => m.ownerId == s.playerId && KnownBallots.TellsAnUnknownBallot(s, m.subjectId, m.text, m.week)).ToList();
 
+        /// <summary>
+        /// Whether a line tells how a houseguest's vote promise ended, as a screen words it (<see cref="NarrativeDisplay"/>):
+        /// <see cref="KnownBallots.TellsAnUnknownBallot(EpisodeState, string, string, int)"/> knows the saved sentence only.
+        /// </summary>
+        private static bool PrivacyTellsAVotePromiseInWords(EpisodeState s, string line, string voterId) =>
+            new[] { " broke a Vote promise.", " fulfilled a Vote promise." }
+                .Any(ending => line.Contains(NarrativeDisplay.Render(s, s.Find(voterId).name + ending)));
+
         private void AssertNoUnknownBallotOnScreen(EpisodeState s, IEnumerable<(int week, string voterId, string targetId)> unknown, string where)
         {
             var lines = VisibleLines();
@@ -161,10 +169,13 @@ namespace Gamesim.Tests.PlayMode
                         where + ": " + s.Find(voterId).name + "'s ballot (week " + week + ") is not the player's to know, and the screen says it: \"" + line + "\"");
                     Assert.That(KnownBallots.TellsAnUnknownBallot(s, voterId, PrivacyUnprefixed(line), week), Is.False,
                         where + ": " + s.Find(voterId).name + "'s ballot (week " + week + ") is not the player's to know, and the screen tells its verdict: \"" + line + "\"");
+                    Assert.That(PrivacyTellsAVotePromiseInWords(s, line, voterId), Is.False,
+                        where + ": " + s.Find(voterId).name + "'s ballot (week " + week + ") is not the player's to know, and the screen tells their promise's end: \"" + line + "\"");
                 }
             foreach (var memory in withheld)
-                Assert.That(lines.Any(line => line.Contains(memory.text)), Is.False,
-                    where + ": a memory that tells a ballot the player cannot place is on the screen: \"" + memory.text + "\"");
+                foreach (string said in new[] { memory.text, NarrativeDisplay.Render(s, memory.text) }.Distinct())
+                    Assert.That(lines.Any(line => line.Contains(said)), Is.False,
+                        where + ": a memory that tells a ballot the player cannot place is on the screen: \"" + said + "\"");
         }
 
         [UnityTest]

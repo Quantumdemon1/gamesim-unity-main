@@ -265,6 +265,22 @@ namespace Gamesim.Tests.EditMode
             Assert.That(moments[0], Is.EqualTo("Something the house saw."));
         }
 
+        /// <summary>The log keeps a promise by its kind's code name and a deal after a fixed "a"; the recap says both in words.</summary>
+        [Test]
+        public void TheRecapSaysPromisesAndDealsInWords()
+        {
+            var state = Season(5u, 8);
+            var deal = Line(state, 1, EpisodePhase.Social, "deal", "Maya Chen agreed a information sharing. “Fine.”");
+            deal.audienceIds.Add(state.playerId);
+            state.events.Add(deal);
+            var word = Line(state, 1, EpisodePhase.Eviction, "promise-outcome", "Maya Chen broke a FinalTwo promise.");
+            word.audienceIds.Add(state.playerId);
+            state.events.Add(word);
+            var recap = WeeklyRecap.Build(state, 1);
+            Assert.That(recap.deals, Is.EqualTo(new[] { "Maya Chen agreed an information-sharing deal. “Fine.”" }));
+            Assert.That(recap.moments, Is.EqualTo(new[] { "Maya Chen broke a final two promise." }));
+        }
+
         /// <summary>
         /// A deal or an alliance between two other houseguests is logged to them alone, and the
         /// recap's Deals and Alliances were the one place it could still reach the player.

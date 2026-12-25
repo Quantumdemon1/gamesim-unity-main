@@ -67,7 +67,11 @@ namespace Gamesim.Presentation
         /// <summary>Whether the player's own let-go has been played.</summary>
         public bool LetGoPlayed => letGo;
 
-        /// <summary>The housemates in the field, lowest first: the order they let go in.</summary>
+        /// <summary>
+        /// The housemates in the field, lowest first, as they stand without the player's effort: the order they let go in
+        /// while the player holds on. Who lets go with the player is read from the result (<see cref="LetGo"/>), whose order
+        /// that effort moves in the final's first part; <see cref="Dropped"/> is the order that was played.
+        /// </summary>
         public IReadOnlyList<string> Ascending => ascending;
 
         /// <summary>How many housemates still hold on.</summary>
@@ -136,8 +140,9 @@ namespace Gamesim.Presentation
             if (standings == null) return Array.Empty<string>();
             int you = standings.IndexOf(origin.playerId);
             if (you < 0) return Array.Empty<string>();
-            var under = new HashSet<string>(standings.Skip(you + 1));
-            var now = ascending.Where(id => under.Contains(id) && !dropped.Contains(id)).ToList();
+            // From the bottom of this preview up: in the final's first part the housemates' own order
+            // moves with the player's effort, so the order they stand in without it is not the result's.
+            var now = standings.Skip(you + 1).Where(id => !dropped.Contains(id)).Reverse().ToList();
             dropped.AddRange(now);
             return now;
         }

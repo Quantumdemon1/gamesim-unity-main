@@ -424,6 +424,9 @@ namespace Gamesim.Tests.PlayMode
             Assert.That(written, Is.False);
             Assert.That(director.SeasonInProgress, Is.False,
                 "A primary another program holds cannot be read, so the write locks recovery, as a decision's does.");
+            Assert.That(director.StatusMessage, Does.StartWith("SAVE NEEDS ATTENTION: " + EpisodeSaveStore.InUseLead)
+                .And.Contain(Gamesim.Presentation.SavesWords.GoBackCaption), "The way on is to look again,");
+            Assert.That(director.StatusMessage, Does.Not.Contain("ecover"), "never the save before the last one.");
             Assert.That(File.ReadAllBytes(director.SavePath), Is.EqualTo(bytes));
 
             director.LoadNow();

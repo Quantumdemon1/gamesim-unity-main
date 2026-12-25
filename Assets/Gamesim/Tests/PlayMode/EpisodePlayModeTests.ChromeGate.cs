@@ -400,7 +400,9 @@ namespace Gamesim.Tests.PlayMode
         /// lens, the sign stands behind the board's cards and nothing the house draws reads through
         /// them; the board switched off for a frame - a capture of the yard does that - brings them
         /// back, the episode screen the attempt was opened from notwithstanding, and switched on
-        /// again takes them down again. The sign keeps its place and its words throughout.
+        /// again takes them down again. The sign keeps its place and its words throughout. The diary
+        /// room's worded signs go dark with the board and light again without it: they read through its
+        /// glass where the whole house is drawn.
         /// </summary>
         [UnityTest]
         public IEnumerator ChromeGate_ACompetitionBoardHidesTheYardSignTheStationDiscsAndThePlates()
@@ -435,6 +437,8 @@ namespace Gamesim.Tests.PlayMode
             // A renderer that was already off is still off after chrome relinquishes ownership.
             lettering[0].enabled = false;
             var expected = lettering.Select(renderer => (Renderer: renderer, Enabled: renderer.enabled)).ToArray();
+            var diarySigns = DiaryRoomSigns();
+            AssertDiarySigns(diarySigns, true, "before the competition");
             try
             {
                 WarpPlayer(director.StationPosition);
@@ -458,6 +462,7 @@ namespace Gamesim.Tests.PlayMode
                 Assert.That(npcs, Is.Not.Empty, "The house has houseguests to name.");
                 AssertArenaOverlays(sign, discs, npcs, false, "under the board");
                 AssertYardPublicWords(publicCanvas, expected, scenery, true, true, "under the board");
+                AssertDiarySigns(diarySigns, false, "under the board");
                 Assert.That(sign.text, Is.Not.Empty, "The sign keeps its words under the board.");
 
                 var updatedPublic = director.Snapshot.Clone();
@@ -486,26 +491,53 @@ namespace Gamesim.Tests.PlayMode
                 Assert.That(director.IsHouseUnderChrome, Is.True, "The episode screen the attempt was opened from is still open,");
                 AssertArenaOverlays(sign, discs, npcs, true, "with the board off");
                 AssertYardPublicWords(publicCanvas, expected, scenery, false, true, "with the board off");
+                AssertDiarySigns(diarySigns, true, "with the board off");
                 Assert.That(publicLabel.text, Is.EqualTo(latestWords), "The world-only view reads the latest projection, not stale words.");
 
                 surface.enabled = true;
                 yield return Frames(3);
                 AssertArenaOverlays(sign, discs, npcs, false, "with the board back");
                 AssertYardPublicWords(publicCanvas, expected, scenery, true, true, "with the board back");
+                AssertDiarySigns(diarySigns, false, "with the board back");
                 director.ClosePanels();
                 yield return Frames(3);
                 Assert.That(screen.IsDrawn, Is.False, "Closing the attempt relinquishes the yard view.");
                 AssertYardPublicWords(publicCanvas, expected, scenery, false, false, "after close");
+                AssertDiarySigns(diarySigns, true, "after close");
                 Assert.That(publicLabel.text, Is.EqualTo(latestWords));
             }
             finally
             {
                 director.ClosePanels();
                 publicDisplays.SetCompetitionBoardDrawn(false);
+                publicDisplays.SetBoardOverTheHouse(false);
                 if (publicCanvas != null) publicCanvas.enabled = canvasOriginallyEnabled;
                 foreach (var original in originals) if (original.Renderer != null) original.Renderer.enabled = original.Enabled;
                 HousePublicDisplays.Project(player.gameObject.scene, director.Snapshot);
             }
+        }
+
+        /// <summary>The diary room's two signs with words on them, as the saved house carries them.</summary>
+        private Renderer[] DiaryRoomSigns()
+        {
+            var room = SceneComponents<Transform>().Single(node => node.name == "House Architecture").Find("Room Finish/Diary room");
+            Assert.That(room, Is.Not.Null, "The saved house carries the diary room's finish.");
+            var signs = new List<Renderer>();
+            foreach (string name in new[] { "Confessional sign", "Private sign" })
+            {
+                var sign = room.Find(name);
+                Assert.That(sign, Is.Not.Null, "The diary room carries its " + name + ".");
+                var faces = sign.GetComponentsInChildren<Renderer>(true);
+                Assert.That(faces, Is.Not.Empty, name + " is drawn.");
+                signs.AddRange(faces);
+            }
+            return signs.ToArray();
+        }
+
+        private static void AssertDiarySigns(IEnumerable<Renderer> signs, bool lit, string when)
+        {
+            foreach (var sign in signs)
+                Assert.That(sign.enabled, Is.EqualTo(lit), "The diary room's " + sign.name + " is " + (lit ? "lit " : "dark ") + when + ".");
         }
 
         private static void AssertYardPublicWords(Canvas publicCanvas, IEnumerable<(Renderer Renderer, bool Enabled)> lettering,

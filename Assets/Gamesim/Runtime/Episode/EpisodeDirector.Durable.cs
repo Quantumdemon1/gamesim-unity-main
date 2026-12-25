@@ -101,7 +101,7 @@ namespace Gamesim.Episode
                 // An error reported after replacement must not redraw/replay an operation.
                 // Reconcile only an exact validated candidate; never guess from a timestamp.
                 bool hasPrimary = File.Exists(store.SavePath);
-                bool readable = store.TryLoad(out var disk, out _);
+                bool readable = store.TryLoad(out var disk, out var onDisk);
                 if (readable && EquivalentState(disk, candidate)
                     && ReferenceEquals(engine, authority) && ReferenceEquals(saves, store) && generation == loadGeneration)
                 {
@@ -114,7 +114,9 @@ namespace Gamesim.Episode
                 if (hasPrimary && (!readable || !EquivalentState(disk, known)))
                 {
                     EnterRecoveryLock();
-                    failure = "SAVE NEEDS ATTENTION: the primary is unreadable or differs from both the current session and prepared decision. Existing files were retained; reload or recover before continuing.";
+                    // Held, the store's own words: wait and look again. Never "recover", which sets a good save aside for the one before it.
+                    failure = "SAVE NEEDS ATTENTION: " + (!readable && onDisk.StartsWith(EpisodeSaveStore.InUseLead, StringComparison.Ordinal) ? onDisk
+                        : "the primary is unreadable or differs from both the current session and prepared decision. Existing files were retained; reload or recover before continuing.");
                 }
                 // The session itself refused for what it holds, not where it goes: the house's own write, with seconds
                 // owed, failed on content. No retry can save that state, so the way on is the last save.

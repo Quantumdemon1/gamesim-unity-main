@@ -679,6 +679,87 @@ namespace Gamesim.Tests.EditMode
             Assert.That(FinalArgument.SubjectOf(state, "promise:theirs"), Is.Null);
         }
 
+        /// <summary>
+        /// The final case's screen shows the moments that back the chosen narrative first (UI-UX-PASS-PLAN
+        /// E1): the same moments every time, each group in the record's order, and the record's own order
+        /// before a narrative is chosen.
+        /// </summary>
+        [Test]
+        public void TheMomentsThatBackTheChosenNarrativeComeFirstAndNoneIsLost()
+        {
+            var moments = FinalArgument.Moments(EveryKindOfMoment());
+            Assert.That(moments.Select(m => m.theme).Distinct().Count(), Is.GreaterThan(2), "A record that backs several narratives.");
+            Assert.That(FinalArgument.InOrderFor(moments, null), Is.EqualTo(moments), "The record's order until a narrative is chosen.");
+            Assert.That(FinalArgument.InOrderFor(moments, "nonsense"), Is.EqualTo(moments));
+            foreach (var theme in FinalArgument.Themes)
+            {
+                var shown = FinalArgument.InOrderFor(moments, theme);
+                Assert.That(shown, Is.EqualTo(moments.Where(m => m.theme == theme).Concat(moments.Where(m => m.theme != theme))), theme);
+            }
+            Assert.That(FinalArgument.InOrderFor(null, FinalArgument.Social), Is.Empty);
+        }
+
+        /// <summary>
+        /// The lock is final, so the line over the moments says before it which of them the jury counts,
+        /// whether they were chosen before the narrative or after it, and as many as <see cref="FinalArgument.Term"/> does.
+        /// </summary>
+        [Test]
+        public void TheLineOverTheMomentsSaysWhichOfThemWillCount()
+        {
+            var moments = FinalArgument.Moments(EveryKindOfMoment());
+            string[] Named(string theme, bool backing) => moments.Where(m => (m.theme == theme) == backing).Select(m => m.reference).ToArray();
+            string[] backs = Named(FinalArgument.Cerebral, true), others = Named(FinalArgument.Cerebral, false);
+            Assert.That(backs, Has.Length.GreaterThanOrEqualTo(3));
+            string Line(string theme, params string[] chosen) => FinalArgument.ChoiceLine(moments, chosen, theme);
+
+            Assert.That(Line(null), Is.EqualTo("Choose 3 of " + moments.Count + " that back your story."));
+            Assert.That(Line(FinalArgument.Cerebral, others[0], others[1]), Is.EqualTo("Choose 3. Only those that back your story count."));
+            Assert.That(Line(null, others[0], others[1], backs[0]), Is.EqualTo("That is all 3. Choose one again to let it go."), "No narrative yet, nothing to back.");
+            Assert.That(Line(FinalArgument.Cerebral, backs[0], backs[1], backs[2]), Is.EqualTo("That is all 3. Choose one again to let it go."));
+            Assert.That(Line(FinalArgument.Cerebral, backs[0], others[1], backs[2]), Is.EqualTo("Only 2 of 3 count. Choose one again to let it go."));
+            Assert.That(Line(FinalArgument.Cerebral, others[0], others[1], backs[0]), Is.EqualTo("Only 1 of 3 counts. Choose one again to let it go."));
+            Assert.That(Line(FinalArgument.Cerebral, others[0], others[1], others[2]), Is.EqualTo("None of the 3 counts. Choose one again to let it go."));
+
+            // Whichever three they are, as many as the jury counts of them.
+            var state = EveryKindOfMoment();
+            var strategist = state.contestants[4]; strategist.traits = new List<string> { "Strategic" };
+            for (int i = 0; i < moments.Count; i++) for (int j = i + 1; j < moments.Count; j++) for (int k = j + 1; k < moments.Count; k++)
+            {
+                string[] three = { moments[i].reference, moments[j].reference, moments[k].reference };
+                state.finalArgument = new FinalArgumentState { theme = FinalArgument.Cerebral, momentRefs = three.ToList() };
+                int counted = (int)(FinalArgument.Term(state, strategist.id, state.playerId) / FinalArgument.PerMoment);
+                Assert.That(Line(FinalArgument.Cerebral, three), Does.StartWith(counted == 3 ? "That is all 3" : counted == 0 ? "None of the 3 counts" : "Only " + counted + " of 3 count"),
+                    string.Join(", ", three));
+            }
+
+            // A quiet season's record asks for as many as it has.
+            var one = moments.Where(m => m.reference == backs[0]).ToList();
+            string Only(string theme, params string[] chosen) => FinalArgument.ChoiceLine(one, chosen, theme);
+            Assert.That(Only(null), Is.EqualTo("Choose the one that backs your story."));
+            Assert.That(Only(FinalArgument.Cerebral, backs[0]), Is.EqualTo("That is your moment. Choose it again to let it go."));
+            Assert.That(Only(FinalArgument.Social), Is.EqualTo("It doesn't back your story, so it won't count."));
+            Assert.That(Only(FinalArgument.Social, backs[0]), Is.EqualTo(Only(FinalArgument.Social)));
+            var two = moments.Where(m => m.reference == others[0] || m.reference == others[1]).ToList();
+            Assert.That(FinalArgument.ChoiceLine(two, new string[0], null), Is.EqualTo("Choose 2 that back your story."));
+            Assert.That(FinalArgument.ChoiceLine(two, new string[0], FinalArgument.Cerebral), Is.EqualTo("Choose 2. None backs your story, so none counts."));
+            Assert.That(FinalArgument.ChoiceLine(new List<FinalArgument.Moment>(), new string[0], null), Is.EqualTo("None on the record yet."));
+        }
+
+        /// <summary>A page short of room keeps the most telling moves, not the oldest, and still reads them oldest first.</summary>
+        [Test]
+        public void AShortResumeKeepsTheMostTellingMoves()
+        {
+            var state = EnterQuestioning(EveryKindOfMoment());
+            var read = FinalCaseResume.Read(state);
+            string[] Moves(int most) => read.MostTellingMoves(most).Select(m => "Week " + m.week + " " + m.text).ToArray();
+            Assert.That(Moves(int.MaxValue), Is.EqualTo(new[] { "Week 2 Held the house", "Week 2 Called the vote", "Week " + state.week + " Held the house" }),
+                "All of them, as the list reads.");
+            Assert.That(Moves(2), Is.EqualTo(new[] { "Week 2 Held the house", "Week " + state.week + " Held the house" }), "Both weeks in power before the call.");
+            Assert.That(Moves(1), Is.EqualTo(new[] { "Week " + state.week + " Held the house" }), "The latest week in power last of all.");
+            Assert.That(Moves(0), Is.Empty);
+            Assert.That(FinalCaseResume.Read(null).MostTellingMoves(2), Is.Empty);
+        }
+
         [Test]
         public void TheResumeReadsThePlayersOwnRecordAndNeverDatesABreak()
         {

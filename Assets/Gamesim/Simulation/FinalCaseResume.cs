@@ -31,6 +31,8 @@ namespace Gamesim.Simulation
         public int wins, nominationsSurvived, weeks, weeksInPower;
         /// <summary>Up to three power moves, oldest first: held the house, called the vote, used the veto, won, read the vote.</summary>
         public List<Line> majorMoves = new List<Line>();
+        /// <summary>The same moves, the most telling first. Private: the order a short page keeps them in, not another list to read.</summary>
+        private List<Line> mostTelling = new List<Line>();
         /// <summary>"The Core with Alex, Sam · weeks 2–5", longest first, and how many more there were.</summary>
         public List<string> alliances = new List<string>();
         public int moreAlliances;
@@ -55,9 +57,9 @@ namespace Gamesim.Simulation
             // The moves: power first, then the latest of each, shown in the order they happened.
             var moments = FinalArgument.Moments(s);
             var moves = moments.Where(m => MoveRank(m.reference) >= 0)
-                .OrderBy(m => MoveRank(m.reference)).ThenByDescending(m => m.week).Take(MostMoves)
-                .OrderBy(m => m.week).ToList();
-            foreach (var move in moves) resume.majorMoves.Add(new Line { week = move.week, text = FinalArgument.Title(move.reference) });
+                .OrderBy(m => MoveRank(m.reference)).ThenByDescending(m => m.week).Take(MostMoves).ToList();
+            resume.mostTelling = moves.Select(move => new Line { week = move.week, text = FinalArgument.Title(move.reference) }).ToList();
+            resume.majorMoves = resume.mostTelling.OrderBy(line => line.week).ToList();
 
             // The alliances the player was in, with the weeks the record gives them.
             var pacts = new List<(int length, int started, string text)>();
@@ -133,6 +135,12 @@ namespace Gamesim.Simulation
             resume.keyWeeks.Add(new Line { week = s.week, text = "Reached the Final " + s.Active.Count() });
             return resume;
         }
+
+        /// <summary>
+        /// The <paramref name="most"/> most telling of the major moves, oldest first as the list reads:
+        /// what a page with room for fewer than all of them keeps.
+        /// </summary>
+        public List<Line> MostTellingMoves(int most) => majorMoves.Where(mostTelling.Take(most).Contains).ToList();
 
         /// <summary>Which moments are moves, most telling first: holding the house, the call, the veto, the wins, the whip count.</summary>
         private static int MoveRank(string reference)

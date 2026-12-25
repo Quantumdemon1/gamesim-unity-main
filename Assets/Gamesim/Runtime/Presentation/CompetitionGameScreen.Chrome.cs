@@ -38,7 +38,7 @@ namespace Gamesim.Presentation
             challengeEyebrow = Label("Challenge eyebrow", challengeCard, award.ToUpperInvariant(), 12, 0, 0, 10, 10, UiTheme.Gold);
             challengeEyebrow.characterSpacing = 6f; challengeEyebrow.textWrappingMode = TextWrappingModes.NoWrap; Fit(challengeEyebrow, 9);
             categoryChip = SizedChip("Competition category", challengeCard, CategoryOf().ToUpperInvariant(), UiTheme.Heading, false);
-            modeChip = SizedChip("Attempt mode", challengeCard, practice ? "PRACTICE" : "RANKED", practice ? UiTheme.Muted : UiTheme.Accent, !practice);
+            modeChip = SizedChip("Attempt mode", challengeCard, practice ? "PRACTICE" : "FOR REAL", practice ? UiTheme.Muted : UiTheme.Accent, !practice);
             // The game's own name, the same one the briefing gave it; the award is the eyebrow.
             challengeTitle = Label("Competition title", challengeCard, game, 26, 0, 0, 10, 10, UiTheme.Paper);
             var bold = UiTheme.Font(UiTheme.Weight.Bold); if (bold != null) challengeTitle.font = bold;
@@ -48,6 +48,7 @@ namespace Gamesim.Presentation
             policyMark = Picture("Policy mark", challengeCard, UiTheme.Pack(PackArt.KitIconInfo), UiTheme.Muted);
             policyLabel = Label("Attempt policy", challengeCard, practice
                 ? CompetitionWords.PracticePolicy
+                : run.Kind == CompetitionMiniGames.Kind.Trivia ? CompetitionWords.QuizRankedPolicy
                 : CompetitionWords.RankedPolicy,
                 12, 0, 0, 10, 10, UiTheme.Muted);
             policyLabel.alignment = TextAlignmentOptions.TopLeft; Fit(policyLabel, 10);

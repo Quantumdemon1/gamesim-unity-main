@@ -52,11 +52,14 @@ namespace Gamesim.Tests.EditMode
         public void LeavingARankedQuizAfterAnAnswerCountsItAsItStands()
         {
             var run = Run(Three());
+            Assert.That(run.LeavingCounts(false), Is.False, "The ask before leaving says the same board waits,");
             Assert.That(run.LockInOnLeave(false), Is.False, "Before the first answer the player leaves freely.");
             Assert.That(run.Finished, Is.False);
             Assert.That(run.AnswerTrivia(1), Is.True);
+            Assert.That(run.LeavingCounts(true), Is.False, "nothing of practice counts,");
             Assert.That(run.LockInOnLeave(true), Is.False, "A practice attempt is never committed.");
-            Assert.That(run.Finished, Is.False);
+            Assert.That(run.LeavingCounts(false), Is.True, "and once a question is answered it says the quiz counts.");
+            Assert.That(run.Finished, Is.False, "Asking changes nothing.");
 
             Assert.That(run.LockInOnLeave(false), Is.True, "One answer in: leaving commits it.");
             Assert.That(run.Finished, Is.True);
@@ -66,10 +69,12 @@ namespace Gamesim.Tests.EditMode
 
             var practice = Run(TriviaRound.PracticeQuiz);
             practice.AnswerTrivia(0);
+            Assert.That(practice.LeavingCounts(false), Is.False);
             Assert.That(practice.LockInOnLeave(false), Is.False, "The house-rules quiz is practice's, whoever asks.");
             Assert.That(practice.Finished, Is.False);
 
             var memory = new MiniGameRun(CompetitionMiniGames.Kind.Memory, 5);
+            Assert.That(memory.LeavingCounts(false), Is.False);
             Assert.That(memory.LockInOnLeave(false), Is.False, "Every other game cancels as before.");
             Assert.That(memory.Finished, Is.False);
         }

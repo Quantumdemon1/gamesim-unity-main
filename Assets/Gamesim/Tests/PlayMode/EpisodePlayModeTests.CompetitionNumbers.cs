@@ -112,8 +112,8 @@ namespace Gamesim.Tests.PlayMode
         /// <summary>
         /// The briefing says what each way in does for the player, in the player's words
         /// (CompetitionWords): no "seeded rolls", no "weighted statistics", no "LEGACY RULES", no
-        /// preparation count in the engine's form. The captions keep their words: they are the
-        /// controls' contracts, and the description is a line of its own under each.
+        /// preparation count in the engine's form, and nothing "ranked" or "weighted", the Simulate
+        /// card's caption included. What each way in does is a line of its own under its caption.
         /// </summary>
         [UnityTest]
         public IEnumerator CompetitionNumbers_TheBriefingSpeaksThePlayersWords()
@@ -131,7 +131,7 @@ namespace Gamesim.Tests.PlayMode
             Canvas.ForceUpdateCanvases();
             var modal = ActiveRect("Episode panel");
             var words = PanelWords(modal);
-            foreach (string jargon in new[] { "seeded", "Weighted statistics", "weighted stats", "LEGACY RULES", "/5", "Zero performance bonus" })
+            foreach (string jargon in new[] { "seeded", "Weighted", "weighted", "Ranked", "ranked attempt", "LEGACY RULES", "/5", "Zero performance bonus" })
                 Assert.That(words.FirstOrDefault(word => word.Contains(jargon)), Is.Null, "The briefing says '" + jargon + "'.");
             Assert.That(words.Any(word => word.StartsWith("Performance adds") && word.Contains("Who you are and how the day goes decide the rest")), Is.True,
                 "The full rules say what performance is worth in the player's words.");

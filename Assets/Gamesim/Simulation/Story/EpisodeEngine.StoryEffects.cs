@@ -192,7 +192,14 @@ namespace Gamesim.Simulation
                         }
                         return;
                     }
+                    // From talk level 4 the player's couple made public here - "Everyone's Talking", owned or let lie - is
+                    // met the way one that goes public by itself is; a season below it plays on as it did. Read before the
+                    // fact widens: once public, it is news no more.
+                    var couple = e.type == FactKinds.Couple && TalkRules.At(s, TalkRules.Couples) ? Knowledge.ForCycle(s, cycle, e.type) : null;
+                    bool news = couple != null && couple.visibility != FactVisibility.Public
+                        && (couple.actorId == s.playerId || couple.subjectId == s.playerId);
                     Knowledge.Publicise(s, cycle, e.type, e.text);
+                    if (news && couple.visibility == FactVisibility.Public) QueueReactions(s, TalkRomance.PartnerOf(s));
                     return;
                 case StoryEffects.Snub:
                     foreach (var npc in s.Active.Where(x => !x.isPlayer && x.id != e.fromId).ToList())

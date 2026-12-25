@@ -2347,27 +2347,13 @@ namespace Gamesim.Tests.PlayMode
             // The scan held while the player moves there and both askers are seen free, so no wait of the test's is charged.
             NpcWrite("askNextAt", float.MaxValue);
             WarpPlayer(SpotNoVisitorFits(coordinator));
-            var refusals = new Dictionary<string, HouseNpcInvitationRefusal>();
-            float deadline = Time.realtimeSinceStartup + 10f;
-            while (true)
-            {
-                foreach (var asker in askers)
-                {
-                    Assert.That(coordinator.TryReserveNpcInvitation(asker, player, out _, out _, out var refusal), Is.False,
-                        asker + ": no visitor fits the spot.");
-                    refusals[asker] = refusal;
-                }
-                if (refusals.Values.All(kind => kind == HouseNpcInvitationRefusal.PlayerSpot) || Time.realtimeSinceStartup >= deadline) break;
-                yield return null;
-            }
-            foreach (var asker in askers)
-                Assert.That(refusals[asker], Is.EqualTo(HouseNpcInvitationRefusal.PlayerSpot), asker + " is refused for the player's spot, not for their own reasons.");
+            yield return WaitForTheSpotToRefuse(coordinator, askers);
             var unreachable = NpcRead<Dictionary<string, float>>("askUnreachable");
             Assert.That(unreachable.Values.Where(seconds => seconds > 0f), Is.Empty, "Nothing charged before the scan runs.");
             NpcWrite("askNextAt", NpcRead<float>("askClock"));
 
             // Charged to nobody until the spot has refused visitors for the card's time.
-            deadline = Time.realtimeSinceStartup + EpisodeDirector.AskSettleSeconds + EpisodeDirector.AskStillSeconds
+            float deadline = Time.realtimeSinceStartup + EpisodeDirector.AskSettleSeconds + EpisodeDirector.AskStillSeconds
                 + EpisodeDirector.AskUnreachableSecondsBeforeCard + 10f;
             while (!director.IsAskCardOpen && Time.realtimeSinceStartup < deadline)
             {
@@ -2407,6 +2393,26 @@ namespace Gamesim.Tests.PlayMode
             Assert.That(director.CurrentAskerId, Is.EqualTo(ComesMaya));
             Assert.That(director.CurrentAskWay, Is.EqualTo(EpisodeDirector.AskWay.None), "A walk-over on its way.");
             Assert.That(NpcRead<float>("askSpotBlockedFor"), Is.Zero);
+        }
+
+        /// <summary>Waits until every one of <paramref name="askers"/> is refused for the player's own spot, and none for reasons of theirs.</summary>
+        private IEnumerator WaitForTheSpotToRefuse(HouseMeetingCoordinator coordinator, IList<string> askers)
+        {
+            var refusals = new Dictionary<string, HouseNpcInvitationRefusal>();
+            float deadline = Time.realtimeSinceStartup + 10f;
+            while (true)
+            {
+                foreach (var asker in askers)
+                {
+                    Assert.That(coordinator.TryReserveNpcInvitation(asker, player, out _, out _, out var refusal), Is.False,
+                        asker + ": no visitor fits the spot.");
+                    refusals[asker] = refusal;
+                }
+                if (refusals.Values.All(kind => kind == HouseNpcInvitationRefusal.PlayerSpot) || Time.realtimeSinceStartup >= deadline) break;
+                yield return null;
+            }
+            foreach (var asker in askers)
+                Assert.That(refusals[asker], Is.EqualTo(HouseNpcInvitationRefusal.PlayerSpot), asker + " is refused for the player's spot, not for their own reasons.");
         }
 
         /// <summary>

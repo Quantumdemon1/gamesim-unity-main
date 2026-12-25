@@ -72,6 +72,29 @@ namespace Gamesim.Tests.EditMode
                 "but it must keep the explanation, which is what tells the player what is wrong.");
         }
 
+        /// <summary>
+        /// A backup or sync client holding the save says nothing about what it holds. The player is told to look again,
+        /// not to mend it: the backup is the save before the last one, and recovering would set a good save aside for it.
+        /// </summary>
+        [Test]
+        public void ASaveAnotherProgramHolds_IsSaidToBeInUse_AndTheBackupIsNotOffered()
+        {
+            var first = ContentCatalog.Create(17);
+            store.Save(first);
+            var second = first.Clone();
+            second.revision = 1;
+            store.Save(second);
+            Assert.That(File.Exists(store.BackupPath), Is.True, "The control: there is a backup it could have offered.");
+            string message;
+            using (File.Open(store.SavePath, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.That(store.TryLoad(out _, out message), Is.False);
+            Assert.That(message, Does.StartWith(EpisodeSaveStore.InUseLead).And.Contain(Gamesim.Presentation.SavesWords.GoBackCaption), "The way on, by its own caption.");
+            Assert.That(message, Does.Not.Contain("Recover backup"));
+            Assert.That(message, Does.Contain("IOException").And.Not.Contain(directory), "Its kind, never its path.");
+            Assert.That(store.TryLoad(out var loaded, out message), Is.True, message);
+            Assert.That(loaded.revision, Is.EqualTo(1), "Let go, the last save is the good one it always was.");
+        }
+
         [Test]
         public void LocalRoundTrip_PreservesZeroRandomStateAndDetachedHistory()
         {

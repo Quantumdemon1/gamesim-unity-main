@@ -25,14 +25,18 @@ namespace Gamesim.Tests.EditMode
         /// overhears a third voter say the name they will not vote, so each reveal judges a kept
         /// claim and two lies, told and overheard. <paramref name="counted"/> keeps the box the
         /// reveal counted, week by week: the engine's ballots, the Head of Household's tie-break
-        /// among them.
+        /// among them. <paramref name="shipped"/> plays the season the game starts today, whose reveals keep
+        /// their ballots; <paramref name="each"/>, where given, sees every state the season passes through.
         /// </summary>
-        private static EpisodeState Played(uint seed, Dictionary<int, List<VoteState>> counted)
+        private static EpisodeState Played(uint seed, Dictionary<int, List<VoteState>> counted, bool shipped = false, Action<EpisodeState> each = null)
         {
-            var engine = new EpisodeEngine(SeasonBuilder.Create(new SeasonBuilder.Choice { HouseSize = 8 }, seed));
+            var fresh = SeasonBuilder.Create(new SeasonBuilder.Choice { HouseSize = 8 }, seed);
+            if (shipped) ShippedRules.ApplyFresh(fresh);
+            var engine = new EpisodeEngine(fresh);
             for (int guard = 0; guard < 400 && engine.Snapshot.phase != EpisodePhase.Finished; guard++)
             {
                 var now = engine.Snapshot;
+                each?.Invoke(now);
                 if (now.phase == EpisodePhase.Eviction && now.evictionStage == EvictionStage.Voting && !now.evictionResolved && now.votes.Count == 0 && now.nominees.Count == 2)
                 {
                     var voters = EpisodeEngine.Voters(now).Where(v => !v.isPlayer).ToArray();
@@ -114,6 +118,46 @@ namespace Gamesim.Tests.EditMode
             Assert.That(last.rows.Select(row => row.voterId + ">" + row.targetId), Is.EqualTo(new[] { finalRow.hohId + ">" + finalRow.evicteeId }));
             Assert.That(last.FinalChoice, Is.Not.Null);
             Assert.That(tapes.Count, Is.EqualTo(counted.Count + 1), "A week on the tapes for every eviction, and nothing else.");
+        }
+
+        /// <summary>
+        /// A season started today keeps every reveal's ballots, so its tapes are whole whatever the log has
+        /// forgotten and however little the player learned. The control is the same season without them. Kept
+        /// all season long, they are read by nobody before the finale.
+        /// </summary>
+        [TestCase(1u)]
+        [TestCase(2u)]
+        [TestCase(3u)]
+        public void ASeasonThatKeepsItsRevealsReadsEveryBallotWhateverTheLogHasForgotten(uint seed)
+        {
+            var counted = new Dictionary<int, List<VoteState>>();
+            int keptWhileSealed = 0;
+            var s = Played(seed, counted, shipped: true, each: now =>
+            {
+                if (now.phase == EpisodePhase.Finished) return;
+                Assert.That(SeasonBallots.Read(now), Is.Empty, "Week " + now.week + ", " + now.phase + ": sealed, the kept reveals with it.");
+                if (now.unifiedVoteReveals.Count > 0) keptWhileSealed++;
+            });
+            Assert.That(keptWhileSealed, Is.GreaterThan(0), "The seal is met with ballots kept behind it.");
+            Assert.That(counted.Count, Is.GreaterThanOrEqualTo(3), "Seed " + seed + " has reveals to read.");
+
+            s.events.RemoveAll(e => e.kind == "vote-reveal");
+            s.ledger.claims.Clear();
+            s.ledger.ballots.Clear();
+            var tapes = SeasonBallots.Read(s);
+            Assert.That(SeasonBallots.Whole(s, tapes), Is.True, "Every eviction whole, with no line, claim or row left to read.");
+            Assert.That(SeasonBallots.IntroFor(s, tapes), Is.EqualTo(SeasonBallots.Intro), "So the report has no caveat to give.");
+            foreach (var pair in counted)
+            {
+                var week = tapes.Single(w => w.week == pair.Key);
+                Assert.That(week.rows.Select(row => row.voterId + ">" + row.targetId), Is.EquivalentTo(pair.Value.Select(vote => vote.voterId + ">" + vote.targetId)),
+                    "Week " + pair.Key + ": every ballot as the engine counted it, the tie-break among them.");
+                Assert.That(week.rows.Select(row => row.source), Is.All.EqualTo(SeasonBallots.Sources.Kept));
+                Assert.That(week.rows.Count(row => row.tieBreak), Is.EqualTo(week.tieBroken ? 1 : 0));
+            }
+
+            s.unifiedVoteReveals.Clear();
+            Assert.That(SeasonBallots.Whole(s, SeasonBallots.Read(s)), Is.False, "The control: without the kept ballots the same season's record is not whole.");
         }
 
         /// <summary>

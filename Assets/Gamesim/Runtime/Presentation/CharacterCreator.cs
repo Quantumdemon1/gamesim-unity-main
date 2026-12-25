@@ -276,6 +276,9 @@ namespace Gamesim.Presentation
             }
             var scrim = HudPrimitives.Fill("Scrim", transform, new Color(.02f, .04f, .06f, .98f), 1);
             Stretch(scrim);
+            // While the replace card asks, the form waits behind it: the pointer is stopped by the card's own dim, and
+            // the keyboard and the pad by this, which takes every control of the form out of the HUD's ring.
+            if (pendingReplace != null) scrim.gameObject.AddComponent<CanvasGroup>().interactable = false;
             // The cast screen's ground: the pack's night navy, the studio it opens from.
             var night = UiTheme.Pack(PackArt.BackgroundNavy);
             if (night != null)
@@ -301,7 +304,8 @@ namespace Gamesim.Presentation
             // Pages without the live preview put it to sleep rather than render it for nobody.
             if (studioPreview != null && !previewOnPage) studioPreview.gameObject.SetActive(false);
             BuildFooter(scrim);
-            if (pendingReplace != null) BuildReplaceCard(scrim);
+            // Beside the form, not in it: the form is switched off while it asks.
+            if (pendingReplace != null) BuildReplaceCard((RectTransform)transform);
         }
 
         private string Summary()

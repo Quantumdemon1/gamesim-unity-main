@@ -14,9 +14,16 @@ namespace Gamesim.Episode
     /// the strip, it is the panel's own Close - the "Leave the jury house" row that did both went.
     ///
     /// <para>The mockup pass (MOCKUP-PASS-PLAN M12, mockup 56) makes it a dashboard: the stage's
-    /// whole width with the station band naming the screen, compact cards across the top, the
+    /// whole width with the station band naming the screen, compact cards for the jurors, the
     /// jury as a 2D tableau of callouts in their own recorded words (decisions 40 C and 41 A),
     /// and beside it the season's highlights and what the jury values.</para>
+    ///
+    /// <para>On one page it all scrolled, at twice the frame's height for a jury of eight
+    /// (UI-UX-PASS-PLAN E1), so it is two views under the one head, turned by a row of pills and each
+    /// a page: the jurors, a card each, which it opens on; and the jury lounge, the tableau with its
+    /// two cards. A jury of eight or more shows a row of cards at a time, with a pager. Of what the
+    /// one page said only the highlights give way: a full lounge shows four or five of six, and how
+    /// many more there are. Neither view nor pager is saved.</para>
     ///
     /// <para>A third door is the objectives card's jury strip (the owner's decision 42, MOCKUP-PASS
     /// M14). The strip is chrome, drawn in free roam with no station panel under it, so the view it
@@ -49,7 +56,7 @@ namespace Gamesim.Episode
         /// <summary>The screen's name: the station band's title while it is open. The head under the band says the jury's size, not the name again.</summary>
         private const string JuryHouseTitle = "THE JURY HOUSE";
 
-        /// <summary>How many highlights the side card shows before "and n more".</summary>
+        /// <summary>The most highlights the lounge's card shows before "and n more"; fewer where the page has not the room.</summary>
         private const int JuryHighlightsShown = 6;
 
         /// <summary>Whether the jury house is open over the station's panel. View state.</summary>
@@ -57,6 +64,29 @@ namespace Gamesim.Episode
 
         /// <summary>Whether the jury house is open over the house itself, from the jury strip: a panel of its own. View state.</summary>
         private bool juryHouseOverHouse;
+
+        /// <summary>Whether the lounge is the view showing. The jury house opens on the jurors' cards. View state.</summary>
+        private bool juryLounge;
+
+        /// <summary>Which row of the jurors' cards is showing, for a jury that takes more than one. View state.</summary>
+        private int jurorRow;
+
+        /// <summary>The view the jury house opens on: the jurors, from the first.</summary>
+        private void ForgetTheJuryView() { juryLounge = false; jurorRow = 0; }
+
+        /// <summary>Turns the jury house to its lounge, or back to the jurors where they were left. Commits nothing.</summary>
+        private void ShowTheJuryLounge(bool lounge)
+        {
+            juryLounge = lounge;
+            Render();
+        }
+
+        /// <summary>Turns the jurors' cards to a row. Commits nothing.</summary>
+        private void TurnTheJurors(int row)
+        {
+            jurorRow = row;
+            Render();
+        }
 
         /// <summary>Whether the jury house is open, from any of its doors. A read for tests.</summary>
         public bool InJuryHouse => juryHouseOpen || juryHouseOverHouse;
@@ -89,6 +119,7 @@ namespace Gamesim.Episode
         {
             if (!IsReady || blockedRecovery || !JuryStripDoorAvailable(projected)) return;
             PauseNpcSocialForPanel(); ClosePanels();
+            ForgetTheJuryView();
             juryHouseOverHouse = true;
             if (player != null) player.SetInputEnabled(false);
             if (cameraRig != null) cameraRig.ControlsEnabled = false;
@@ -118,6 +149,7 @@ namespace Gamesim.Episode
         {
             if (!JuryHouseAvailable(projected)) return;
             moveScreenId = null; comparingFinalists = false; finalCaseOpen = false;
+            ForgetTheJuryView();
             juryHouseOpen = true;
             Render();
         }
@@ -189,33 +221,44 @@ namespace Gamesim.Episode
             hud.JuryHouseHead(null, JurySizeHeadline(house.jurors.Count),
                 "Relationships still matter. Where each juror stands with you, as far as you know it.",
                 FinalCaseAvailable(state) ? "You can't sway the jury from here. Your final case can." : null);
-            hud.BandLegend(JuryHouseRead.Bands);
-            hud.Footnote("From your last read of each juror and what the house saw you do since. Never a count of votes.");
-
             var jurors = house.jurors.Select(read => (read, actor: state.Find(read.id))).Where(juror => juror.actor != null).ToList();
-            hud.JurorCards(jurors.Select(juror => new EpisodeHud.JurorCard
+            hud.JuryViews(juryLounge, ShowTheJuryLounge, jurors.Count, jurorRow, TurnTheJurors);
+            if (juryLounge)
             {
-                Actor = juror.actor, Read = juror.read, Name = JuryHouseRead.ShortName(state, juror.read.id),
-                Swayed = rules ? SwayedBy(juror.actor) : null,
-            }).ToList());
-
-            hud.BeginColumns(320f);
-            hud.JuryTableau(jurors.Select(juror => new EpisodeHud.JurorCallout
+                hud.BeginJuryLounge(jurors.Count);
+                hud.JuryTableau(jurors.Select(juror => new EpisodeHud.JurorCallout
+                {
+                    Actor = juror.actor, Name = JuryHouseRead.ShortName(state, juror.read.id), Band = juror.read.band, Line = juror.read.line,
+                }).ToList());
+                hud.SideColumn();
+                // Laid before the highlights, which stand over it in the room it leaves them.
+                JuryMattersCard(state, house, rules);
+                // The season between the player and each juror, newest first, and tonight's questions on
+                // top at the Final 2. Never what the jurors say to each other: nothing records it.
+                hud.JuryHighlights("JURY DISCUSSION HIGHLIGHTS", "What the record holds between you and each juror, newest first.",
+                    house.highlights.Select(line => (line, line.StartsWith("Tonight", System.StringComparison.Ordinal) ? UiTheme.Glow : UiTheme.Paper)).ToList(),
+                    JuryHighlightsShown, "Nothing on the record between you and the jury yet.");
+                hud.EndJuryLounge();
+            }
+            else
             {
-                Actor = juror.actor, Name = JuryHouseRead.ShortName(state, juror.read.id), Band = juror.read.band, Line = juror.read.line,
-            }).ToList());
-            hud.SideColumn();
+                hud.BandLegend(JuryHouseRead.Bands);
+                hud.Footnote("From your last read of each juror and what the house saw you do since. Never a count of votes.");
+                hud.JurorCards(jurors.Select(juror => new EpisodeHud.JurorCard
+                {
+                    Actor = juror.actor, Read = juror.read, Name = JuryHouseRead.ShortName(state, juror.read.id),
+                    Swayed = rules ? SwayedBy(juror.actor) : null,
+                }).ToList(), jurorRow);
+            }
+            // One way out (menu slice 2): over the station's panel, the way back to it at the top
+            // left; over the house, the panel's own Close. "Leave the jury house", a last row that
+            // was a second way out beside the Close, is folded into them.
+            if (!juryHouseOverHouse) hud.DecisionPageBack(JuryHouseBackCaption(state), CloseJuryHouse);
+        }
 
-            // The season between the player and each juror, newest first, and tonight's questions on
-            // top at the Final 2. Never what the jurors say to each other: nothing records it.
-            hud.BeginSideCard(EpisodeHud.JuryHighlightsName, "JURY DISCUSSION HIGHLIGHTS");
-            hud.CardLine("What the record holds between you and each juror, newest first.", 12, UiTheme.Muted);
-            foreach (var line in house.highlights.Take(JuryHighlightsShown))
-                hud.CardLine(line, 13, line.StartsWith("Tonight", System.StringComparison.Ordinal) ? UiTheme.Glow : UiTheme.Paper);
-            if (house.highlights.Count > JuryHighlightsShown) hud.CardLine("and " + (house.highlights.Count - JuryHighlightsShown) + " more", 12, UiTheme.Muted);
-            if (house.highlights.Count == 0) hud.CardLine("Nothing on the record between you and the jury yet.", 13, UiTheme.Muted);
-            hud.EndSideCard();
-
+        /// <summary>What this jury values: the lounge's second card.</summary>
+        private void JuryMattersCard(EpisodeState state, JuryHouseRead.House house, bool rules)
+        {
             hud.BeginSideCard(EpisodeHud.JuryMattersName, "WHAT MATTERS TO THIS JURY");
             if (rules)
             {
@@ -230,11 +273,6 @@ namespace Gamesim.Episode
             foreach (var line in house.matters) hud.CardLine(line, rules ? 13 : 14, rules ? UiTheme.Muted : UiTheme.Paper);
             hud.CardLine("The trait each juror leads with is the one their questions come from.", 12, UiTheme.Muted);
             hud.EndSideCard();
-            hud.EndColumns();
-            // One way out (menu slice 2): over the station's panel, the way back to it at the top
-            // left; over the house, the panel's own Close. "Leave the jury house", a last row that
-            // was a second way out beside the Close, is folded into them.
-            if (!juryHouseOverHouse) hud.DecisionPageBack(JuryHouseBackCaption(state), CloseJuryHouse);
         }
     }
 }

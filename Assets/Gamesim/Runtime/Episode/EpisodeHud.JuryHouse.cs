@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Gamesim.Presentation;
@@ -10,12 +11,14 @@ namespace Gamesim.Episode
 {
     /// <summary>
     /// The jury house (ENDGAME-PLAN F4, mockup 36; MOCKUP-PASS-PLAN M12, mockup 56): a dashboard
-    /// over the stage. A head with the jury's size, compact cards up to seven across - the photo,
-    /// the name, a status mark and the word for where they stand with the player, and one line of
-    /// each thing the record holds - and under them a 2D tableau of the jury in a U, each juror a
-    /// callout in their own recorded words, beside a card of the season's highlights and what the
-    /// jury values. Rows wrap for a jury of any size, one to fourteen. Observe only: nothing on a
-    /// card, a callout or the tableau is a control.
+    /// over the stage. A head with the jury's size over one of two views, turned by a row of pills
+    /// (UI-UX-PASS-PLAN E1): the jurors as compact cards up to seven across - the photo, the name, a
+    /// status mark and the word for where they stand with the player, and one line of each thing the
+    /// record holds - a row at a time for a jury that takes more than one; and the lounge, a 2D
+    /// tableau of the jury in a U, each juror a callout in their own recorded words, beside a card of
+    /// the season's highlights and what the jury values. Each view holds in its page at the resting
+    /// text for every jury a season can seat (<see cref="JuryHouseLayout"/>). Observe only: nothing on
+    /// a card, a callout or the tableau is a control.
     /// </summary>
     public sealed partial class EpisodeHud
     {
@@ -25,6 +28,11 @@ namespace Gamesim.Episode
         /// <summary>The mockup pass's parts: the highlights card, the tableau and its callouts, and the observe-only chip.</summary>
         public const string JuryHighlightsName = "Jury highlights", JuryTableauName = "Jury tableau", JurorCalloutPrefix = "Juror callout · ",
             ObserveOnlyName = "Observe only";
+
+        /// <summary>The two views' row of pills, their captions, and the pager over the jurors of a jury that takes more than one row, with where it is.</summary>
+        public const string JuryViewsName = "Jury house views", JurorsViewCaption = "The jurors", JuryLoungeCaption = "The jury lounge",
+            JurorPagerName = "Juror pager", JurorCountName = "Juror row count",
+            PreviousJurorsCaption = "Previous jurors", NextJurorsCaption = "Next jurors";
 
         /// <summary>A juror's card: who, the name the card shows, and the read of them.</summary>
         public struct JurorCard
@@ -66,11 +74,6 @@ namespace Gamesim.Episode
 
         /// <summary>One line of each section on a card, and "and n more" under it.</summary>
         private const int JurorLinesShown = 1;
-        /// <summary>The most cards a row holds, and the narrowest a card is drawn, at the resting text size.</summary>
-        private const int JurorsPerRow = 7;
-        private const float JurorCardMin = 140f, JurorCardMax = 240f;
-        /// <summary>A callout's height in the tableau at the resting text size, and the widest one runs.</summary>
-        private const float CalloutHeight = 116f, CalloutWidest = 250f;
 
         // ------------------------------------------------------------ the frame
 
@@ -227,45 +230,84 @@ namespace Gamesim.Episode
             return word;
         }
 
+        // ------------------------------------------------------------ the two views
+
+        /// <summary>
+        /// The row that turns between the jury house's two views, the one showing lit: the jurors, a
+        /// card each, and the jury lounge (<paramref name="lounge"/>). Over the jurors of a jury that
+        /// takes more than one row, the pager that turns the rows stands at the right of the pills -
+        /// under them where a narrow column does not hold both - with which jurors are showing,
+        /// "Jurors 1–4 of 8". Nothing on the row commits anything: <paramref name="choose"/> and
+        /// <paramref name="turn"/> are asked for the view or the row, and the screen draws again.
+        /// </summary>
+        public void JuryViews(bool lounge, Action<bool> choose, int jurors, int row, Action<int> turn)
+        {
+            if (content == null) return;
+            float s = FontScale, width = ContentWidth(), height = 36f * s;
+            var pills = FilterRow(JuryViewsName, new (string, bool, Action)[]
+            {
+                (JurorsViewCaption, !lounge, () => choose?.Invoke(false)),
+                (JuryLoungeCaption, lounge, () => choose?.Invoke(true)),
+            });
+            var (rows, perRow) = JuryHouseLayout.CardRows(jurors, width, s);
+            if (lounge || rows <= 1) return;
+            row = Mathf.Clamp(row, 0, rows - 1);
+            float used = 0f;
+            foreach (RectTransform pill in pills) used = Mathf.Max(used, pill.anchoredPosition.x + pill.sizeDelta.x);
+            int first = row * perRow + 1, last = Mathf.Min(jurors, first + perRow - 1);
+            string showing = last > first ? "Jurors " + first + "–" + last + " of " + jurors : "Juror " + first + " of " + jurors;
+            var pager = EndScreenKit.Box(JurorPagerName, pills, 0f, 2f * s, width, height);
+            float took = PagerRow(pager, width, height, 116f * s, PreviousJurorsCaption, NextJurorsCaption, JurorCountName, showing, row, rows, to =>
+            {
+                largestTurned = true;
+                turn?.Invoke(to);
+            });
+            if (used + took > width)
+            {
+                // Under the pills, on a line of its own.
+                float line = height + 8f * s;
+                pager.anchoredPosition -= new Vector2(0f, line);
+                var size = pills.GetComponent<LayoutElement>();
+                size.minHeight = size.preferredHeight = size.preferredHeight + line;
+            }
+            KeepOnThePager(PreviousJurorsCaption, NextJurorsCaption, row, rows);
+        }
+
         // ------------------------------------------------------------ the cards
 
         /// <summary>
-        /// The jurors as compact cards: up to seven to a row where the column holds them, fewer
-        /// where it does not, with a jury of eight to fourteen split into rows as even as they go.
-        /// A card is never wider than a compact card needs, so a small jury is a short row in the
-        /// middle rather than three cards stretched across the stage. A short last row keeps the
-        /// others' width and place, and the cards of a row share its height.
+        /// The jurors as compact cards, the row of them that is <paramref name="showing"/>: up to
+        /// seven to a row where the column holds them, fewer where it does not, with a jury of eight
+        /// or more split into rows as even as they go (<see cref="JuryHouseLayout.CardRows"/>), which
+        /// <see cref="JuryViews"/> turns. A card is never wider than a compact card needs, so a small
+        /// jury is a short row in the middle rather than three cards stretched across the stage. A
+        /// short last row keeps the others' width and place, and the cards of a row share its height.
         /// </summary>
-        public void JurorCards(IList<JurorCard> cards)
+        public void JurorCards(IList<JurorCard> cards, int showing = 0)
         {
             if (content == null || cards == null || cards.Count == 0) return;
-            float s = FontScale, width = ContentWidth(), gap = 12f * s;
-            int fit = Mathf.Max(1, Mathf.FloorToInt((width + gap) / (JurorCardMin * s + gap)));
-            int most = Mathf.Min(JurorsPerRow, fit);
-            int rows = Mathf.CeilToInt(cards.Count / (float)most);
-            int perRow = Mathf.CeilToInt(cards.Count / (float)rows);
-            float cardWidth = Mathf.Floor(Mathf.Min((width - gap * (perRow - 1)) / perRow, JurorCardMax * s));
+            float s = FontScale, width = ContentWidth(), gap = JuryHouseLayout.CardGap * s;
+            var (rows, perRow) = JuryHouseLayout.CardRows(cards.Count, width, s);
+            float cardWidth = JuryHouseLayout.CardWidth(perRow, width, s);
             int side = Mathf.Max(0, Mathf.FloorToInt((width - perRow * cardWidth - (perRow - 1) * gap) * .5f));
-            for (int start = 0; start < cards.Count; start += perRow)
+            int start = Mathf.Clamp(showing, 0, rows - 1) * perRow;
+            var row = new GameObject("Juror row", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
+            row.SetParent(content, false);
+            var layout = row.GetComponent<HorizontalLayoutGroup>();
+            layout.spacing = gap; layout.childAlignment = TextAnchor.UpperLeft;
+            layout.padding = new RectOffset(side, 0, 0, 0);
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = false; layout.childForceExpandHeight = true;
+            for (int i = start; i < start + perRow; i++)
             {
-                var row = new GameObject("Juror row", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
-                row.SetParent(content, false);
-                var layout = row.GetComponent<HorizontalLayoutGroup>();
-                layout.spacing = gap; layout.childAlignment = TextAnchor.UpperLeft;
-                layout.padding = new RectOffset(side, 0, 0, 0);
-                layout.childControlWidth = layout.childControlHeight = true;
-                layout.childForceExpandWidth = false; layout.childForceExpandHeight = true;
-                for (int i = start; i < start + perRow; i++)
+                if (i < cards.Count) JurorCardIn(row, cards[i], cardWidth);
+                else
                 {
-                    if (i < cards.Count) JurorCardIn(row, cards[i], cardWidth);
-                    else
-                    {
-                        // An empty slot, so the last row's cards keep the width and place of the rows above.
-                        var spacer = new GameObject("Juror slot", typeof(RectTransform), typeof(LayoutElement)).GetComponent<RectTransform>();
-                        spacer.SetParent(row, false);
-                        var element = spacer.GetComponent<LayoutElement>();
-                        element.minWidth = element.preferredWidth = cardWidth; element.flexibleWidth = 0f;
-                    }
+                    // An empty slot, so the last row's cards keep the width and place of the rows before it.
+                    var spacer = new GameObject("Juror slot", typeof(RectTransform), typeof(LayoutElement)).GetComponent<RectTransform>();
+                    spacer.SetParent(row, false);
+                    var element = spacer.GetComponent<LayoutElement>();
+                    element.minWidth = element.preferredWidth = cardWidth; element.flexibleWidth = 0f;
                 }
             }
         }
@@ -350,6 +392,66 @@ namespace Gamesim.Episode
 
         // ------------------------------------------------------------ the side cards
 
+        /// <summary>
+        /// The lounge's columns: the tableau of <paramref name="jurors"/> in the main one and the cards
+        /// beside it. Side by side they have what the page has left (<see cref="ColumnRoomLeft"/>), so
+        /// the tableau and the highlights are laid to hold in it, where they can
+        /// (<see cref="JuryHouseLayout.RoomFor"/>); one under the other the panel scrolls, as it does
+        /// at the larger text sizes everywhere.
+        /// </summary>
+        public void BeginJuryLounge(int jurors)
+        {
+            if (content == null) return;
+            float room = FinalChoiceRoom();
+            BeginColumns(320f);
+            if (columnsRow.GetComponent<HorizontalLayoutGroup>() == null) return;
+            columnRoom = JuryHouseLayout.RoomFor(jurors, ContentWidth(), room, FontScale);
+            // At their widths from the start: a column is measured before the row lays it.
+            mainColumn.sizeDelta = new Vector2(ContentWidth() + 4f, 0f);
+            sideColumn.sizeDelta = new Vector2(sideColumnWidth + 4f, 0f);
+        }
+
+        /// <summary>Back to the panel's own column, under both.</summary>
+        public void EndJuryLounge()
+        {
+            EndColumns();
+            columnRoom = float.PositiveInfinity;
+        }
+
+        /// <summary>
+        /// The season's highlights, over what the side column already holds: <paramref name="about"/>,
+        /// then the first of <paramref name="lines"/> - <paramref name="most"/> of them, or as many
+        /// as the page has room for over the card under them - and how many more there are; or
+        /// <paramref name="none"/>, with none on the record.
+        /// </summary>
+        public void JuryHighlights(string heading, string about, IList<(string Words, Color Tint)> lines, int most, string none)
+        {
+            if (content == null) return;
+            float s = FontScale, room = ColumnRoomLeft();
+            BeginSideCard(JuryHighlightsName, heading);
+            sideCard.SetAsFirstSibling();
+            int count = lines != null ? lines.Count : 0, shown = Mathf.Min(most, count);
+            if (shown > 0 && !float.IsPositiveInfinity(room))
+            {
+                float inner = ContentWidth(), gap = RowSpacing(), pads = 26f * s, title = 22f * s;
+                var probe = CopyProbe();
+                float used = pads + title + gap + FlowHeight(probe, about, 12, inner), more = gap + FlowHeight(probe, "and " + count + " more", 12, inner);
+                int fit = 0;
+                for (; fit < shown; fit++)
+                {
+                    used += gap + FlowHeight(probe, lines[fit].Words, 13, inner);
+                    if (used + (fit + 1 < count ? more : 0f) > room) break;
+                }
+                DropProbe(probe);
+                shown = Mathf.Max(1, fit);
+            }
+            CardLine(about, 12, UiTheme.Muted);
+            for (int i = 0; i < shown; i++) CardLine(lines[i].Words, 13, lines[i].Tint);
+            if (count > shown) CardLine("and " + (count - shown) + " more", 12, UiTheme.Muted);
+            if (count == 0) CardLine(none, 13, UiTheme.Muted);
+            EndSideCard();
+        }
+
         /// <summary>One of what the jury values: the theme's glyph, the value in words, and how many of the jury hold it on a chip.</summary>
         public void MattersRow(string glyph, string words, string count)
         {
@@ -377,7 +479,9 @@ namespace Gamesim.Episode
         /// The jury in 2D (decision 40, C): a U of seats, as the couches stand on finale night, and
         /// each juror a callout around it - their photo, their name, the status mark and band, and
         /// one line - with a leader to their seat. The callouts run down the left arm, along the
-        /// base and up the right arm, so every leader is short and none crosses another.
+        /// base and up the right arm, so every leader is short and none crosses another. Beside the
+        /// lounge's cards it is laid to hold in what the page has left, by
+        /// <see cref="JuryHouseLayout.LoungeFor"/>.
         ///
         /// <para>The seats say nothing: nobody records where a juror sits, so a seat is only where
         /// the callout's leader lands. The line is the juror's own recorded words where the record
@@ -387,36 +491,20 @@ namespace Gamesim.Episode
         public void JuryTableau(IList<JurorCallout> callouts)
         {
             if (content == null || callouts == null || callouts.Count == 0) return;
-            float s = FontScale, width = ContentWidth(), pad = 16f * s, gap = 12f * s;
+            float s = FontScale, width = ContentWidth(), pad = JuryHouseLayout.Pad * s, gap = JuryHouseLayout.Gap * s, couch = JuryHouseLayout.Couch * s;
             int n = callouts.Count;
-            // Two arms of callouts and, between them, a lounge at least as wide as a photo row.
-            float cw = Mathf.Min(Mathf.Clamp(width * .26f, 180f * s, CalloutWidest * s), (width - 2f * pad - 4f * gap - 80f * s) * .5f);
-            cw = Mathf.Max(120f * s, cw);
-            float ch = CalloutHeight * s;
-            // A third of the jury on each arm and the rest along the base, as many as the base holds;
-            // the arms take what it does not, evenly where the numbers allow.
-            int capacity = Mathf.Max(1, Mathf.FloorToInt((width - 2f * pad + gap) / (cw + gap)));
-            int bottom = Mathf.Min(capacity, n - 2 * (n / 3));
-            if ((n - bottom) % 2 == 1 && bottom > 1) bottom--;
-            int arms = n - bottom, left = (arms + 1) / 2, right = arms / 2;
-
-            float head = 46f * s, top = pad + head, couch = 16f * s;
-            int armRows = Mathf.Max(left, right);
-            float baseY = armRows > 0 ? top + armRows * (ch + gap) + couch * .5f : top + couch * .5f + 6f * s;
-            float bottomTop = baseY + couch * .5f + 24f * s;
-            float height = (bottom > 0 ? bottomTop + ch : baseY + couch) + pad;
+            var laid = JuryHouseLayout.LoungeFor(n, width, ColumnRoomLeft(), s);
+            float cw = laid.CalloutWidth, ch = laid.CalloutHeight, top = laid.ArmTop, baseY = laid.CouchBase, bottomTop = laid.BaseTop;
+            int left = laid.Left, bottom = laid.Base, right = laid.Right, arms = left + right;
             float loungeL = arms > 0 ? pad + cw + 2f * gap : pad + gap, loungeR = arms > 0 ? width - pad - cw - 2f * gap : width - pad - gap;
 
             var tableau = HudPrimitives.KitCard(JuryTableauName, content, false, 14f);
             var size = tableau.gameObject.AddComponent<LayoutElement>();
-            size.minHeight = size.preferredHeight = height;
+            size.minHeight = size.preferredHeight = laid.Height;
 
-            var title = FixedText(tableau, "THE JURY LOUNGE", 13, UiTheme.Heading, new Vector2(pad, -12f * s), new Vector2(width - 2f * pad, 20f * s));
-            var semibold = UiTheme.Font(UiTheme.Weight.SemiBold);
-            if (semibold != null) title.font = semibold;
-            title.characterSpacing = 3f;
+            // The lit pill over it names the lounge; the card says only what its words are.
             var subtitle = FixedText(tableau, "Their own recorded words where the record has them, dated. Otherwise, why they stand where they do.", 12, UiTheme.Muted,
-                new Vector2(pad, -34f * s), new Vector2(width - 2f * pad, 18f * s));
+                new Vector2(pad, -14f * s), new Vector2(width - 2f * pad, 18f * s));
             AutoSize(subtitle, 9);
 
             // The couch: the arms as far down as their callouts go, and the base across the lounge.
@@ -465,7 +553,8 @@ namespace Gamesim.Episode
             float s = FontScale, pad = 8f * s;
             var card = HudPrimitives.KitCard(JurorCalloutPrefix + callout.Actor.name, parent, false, 10f);
             Anchor(card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(at.x, -at.y), new Vector2(w, h));
-            var photo = new Vector2(44f, 44f) * s;
+            var (photoSide, underPhoto) = JuryHouseLayout.CalloutPhoto(h, s);
+            var photo = new Vector2(photoSide, photoSide);
             var face = HudPrimitives.RectPortrait(card, "Photo", CharacterPortraits.Get(callout.Actor), callout.Actor, photo, 6);
             Anchor(face, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(pad, -pad), photo);
             float x = pad + photo.x + 8f * s, room = w - x - pad;
@@ -476,7 +565,7 @@ namespace Gamesim.Episode
             BandWord(card, callout.Band, new Vector2(x, -(pad + 24f * s)), room, 11).name = "Callout band";
             var line = callout.Line;
             if (line == null) return;
-            float lineTop = pad + photo.y + 6f * s, lineWidth = w - 2f * pad;
+            float lineTop = pad + photo.y + underPhoto, lineWidth = w - 2f * pad;
             // A recorded question or plea is cut to its first sentence, and shorter still on a narrow
             // callout or once tonight's answer is in, whose note takes the rest of the room; the
             // reason is the read's own short line and is shown whole. The name is on the callout

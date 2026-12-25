@@ -37,6 +37,13 @@ namespace Gamesim.Presentation
         }
 
         /// <summary>
+        /// Whether leaving this attempt now would count it: a real quiz with an answer in it. The ask before leaving
+        /// reads it, so it never says the same board will be waiting when it will not. Asking changes nothing.
+        /// </summary>
+        public bool LeavingCounts(bool practice) => !practice && Kind == CompetitionMiniGames.Kind.Trivia && Trivia != null
+            && !Trivia.NamesAnswers && Trivia.Answered > 0;
+
+        /// <summary>
         /// Leaving a ranked quiz after its first answer counts it as it stands: the run finishes here (what was not
         /// answered is wrong) and true says the caller commits it. Without this, leaving and coming back to the same
         /// quiz would let a player try each answer in turn. False - leave freely - for practice, for any other game,
@@ -44,8 +51,7 @@ namespace Gamesim.Presentation
         /// </summary>
         public bool LockInOnLeave(bool practice)
         {
-            if (practice || Kind != CompetitionMiniGames.Kind.Trivia || Trivia == null || Trivia.NamesAnswers
-                || Trivia.Answered == 0) return false;
+            if (!LeavingCounts(practice)) return false;
             Finish();
             return true;
         }

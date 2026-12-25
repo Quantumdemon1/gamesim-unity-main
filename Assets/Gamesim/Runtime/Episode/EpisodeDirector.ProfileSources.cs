@@ -136,7 +136,7 @@ namespace Gamesim.Episode
         /// <summary>The blocks a houseguest's profile gathers from the other pages, each only where it has something.</summary>
         private void ProfileSourceBlocks(EpisodeState state, ContestantState actor, EpisodeHud.ProfileView view)
         {
-            var notes = ProfileNotesLines(state, actor.id, out int more);
+            var notes = ProfileNotesLines(state, actor.id, out int more).Select(line => NarrativeDisplay.Render(state, line)).ToList();
             if (more > 0) notes.Add("and " + more + (more == 1 ? " more line" : " more lines") + " in the season's record");
             AddBlock(view, ProfileNotesHeading, notes);
             AddBlock(view, ProfileVotesHeading, ProfileVoteLines(state, actor.id));

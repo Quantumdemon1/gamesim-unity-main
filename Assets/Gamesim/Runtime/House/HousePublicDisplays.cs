@@ -24,6 +24,10 @@ namespace Gamesim.House
         private readonly Dictionary<Canvas,bool> hiddenYardCanvases=new Dictionary<Canvas,bool>();
         private readonly Dictionary<Renderer,bool> hiddenYardLetters=new Dictionary<Renderer,bool>();
         private bool competitionBoardDrawn;
+        /// <summary>The diary room's two signs with words on them, lit like the yard's neon (HouseRoomFinish).</summary>
+        private static readonly string[] DiarySignNames={"Confessional sign","Private sign"};
+        private readonly Dictionary<Renderer,bool> hiddenDiarySigns=new Dictionary<Renderer,bool>();
+        private bool boardOverTheHouse;
         public string HeadOfHouseholdId { get; private set; }
         public string HeadOfHouseholdName { get; private set; }
         public string YardText { get; private set; }
@@ -80,8 +84,43 @@ namespace Gamesim.House
             foreach(var pair in hiddenYardLetters)if(pair.Key!=null)pair.Key.enabled=pair.Value;
             hiddenYardCanvases.Clear();hiddenYardLetters.Clear();
         }
-        private void OnDisable(){competitionBoardDrawn=false;RestoreYardWords();}
-        private void OnDestroy(){competitionBoardDrawn=false;RestoreYardWords();}
+
+        /// <summary>
+        /// The diary room's worded signs go dark while a competition's board is drawn. Their room is not drawn then,
+        /// except under Settings' "Whole house" view, where the words read through the board's glass ("CO…"). For the
+        /// board alone, unlike the yard's words: the diary room's own screens keep the signs of the room they are in.
+        /// </summary>
+        public void SetBoardOverTheHouse(bool drawn)
+        {
+            if(boardOverTheHouse==drawn)return;
+            boardOverTheHouse=drawn;
+            if(!drawn){RestoreDiarySigns();return;}
+            var world=gameObject.scene.GetRootGameObjects().FirstOrDefault(root=>root.name=="House Architecture");
+            var room=world!=null?world.transform.Find("Room Finish/Diary room"):null;
+            if(room==null)return;
+            foreach(string name in DiarySignNames)
+            {
+                var sign=room.Find(name);
+                if(sign==null)continue;
+                foreach(var renderer in sign.GetComponentsInChildren<Renderer>(true))
+                {
+                    hiddenDiarySigns.Add(renderer,renderer.enabled);
+                    renderer.enabled=false;
+                }
+            }
+        }
+        private void RestoreDiarySigns()
+        {
+            foreach(var pair in hiddenDiarySigns)if(pair.Key!=null)pair.Key.enabled=pair.Value;
+            hiddenDiarySigns.Clear();
+        }
+        private void OnDisable()=>GiveTheWordsBack();
+        private void OnDestroy()=>GiveTheWordsBack();
+        private void GiveTheWordsBack()
+        {
+            competitionBoardDrawn=false;RestoreYardWords();
+            boardOverTheHouse=false;RestoreDiarySigns();
+        }
 
         /// <summary>Reads public identities and announced competition winners; never events, scores, relationships or strategic terms.</summary>
         public static string PublicYardText(EpisodeState state)

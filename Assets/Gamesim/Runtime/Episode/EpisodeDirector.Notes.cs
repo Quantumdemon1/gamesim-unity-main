@@ -50,7 +50,7 @@ namespace Gamesim.Episode
                 if (notes.Count == 0 && notesFilter != NotesFilter.Everyone && notesFilter != NotesFilter.InTheHouse) continue;
                 shown++;
                 var kind = RelationshipWeb.KindOf(state, actor.id);
-                var lines = notes.Take(NotesShown).Select(n => "Week " + n.week + " · " + n.text).ToList();
+                var lines = notes.Take(NotesShown).Select(n => "Week " + n.week + " · " + NarrativeDisplay.Render(state, n.text)).ToList();
                 if (lines.Count == 0) lines.Add("Nothing on them yet. Ask them straight, read them, listen in, and hear what they put to you.");
                 hud.NotesCard(actor, StatusWord(actor.status), RelationshipWeb.StandingWord(kind),
                     kind == RelationshipWeb.Kind.Neutral ? UiTheme.Muted : RelationshipWeb.StandingColour(kind),

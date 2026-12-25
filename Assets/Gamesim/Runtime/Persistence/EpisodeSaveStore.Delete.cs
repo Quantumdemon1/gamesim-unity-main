@@ -222,6 +222,13 @@ namespace Gamesim.Persistence
         public static bool IsHeld(Exception error) => error != null && error.GetType() == typeof(IOException);
 
         /// <summary>
+        /// Whether another program has the file open, by the error's own code: a sharing or a lock violation (Windows' 32 and
+        /// 33). A disk that cannot read the file raises a plain IOException too (<see cref="IsHeld"/>), and waiting mends
+        /// nothing there, so the player is not told to.
+        /// </summary>
+        public static bool InUse(Exception error) => IsHeld(error) && ((error.HResult & 0xFFFF) == 32 || (error.HResult & 0xFFFF) == 33);
+
+        /// <summary>
         /// The files that are one season's, in <paramref name="root"/>: the save named
         /// <paramref name="saveName"/> and what this store keeps beside it, matched by name, the save first.
         /// </summary>

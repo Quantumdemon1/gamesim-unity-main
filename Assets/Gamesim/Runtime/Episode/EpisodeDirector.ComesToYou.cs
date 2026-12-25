@@ -186,6 +186,8 @@ namespace Gamesim.Episode
         private ComesToYou.Source askDialogueSource;
         // A reply card answered on the card: the answer's own log line, for the card's page (slice 4a).
         private string askCardOutcome;
+        // What that answer also brought - an opinion said back, a deal struck or turned down - a line each. Read only with the outcome, and set with it.
+        private List<string> askCardPayoff;
         // How long the Story Pull now up has held asks back (owner question 5).
         private float askPullHeld;
         private string askPullKey;
@@ -425,8 +427,6 @@ namespace Gamesim.Episode
             if (!AskMayStart || askFreeRun < AskSettleSeconds || askStillFor < AskStillSeconds
                 || askClock < askNextAt || askClock < askScanAt || AskCapReached || player == null) return;
             askScanAt = askClock + AskScanSeconds;
-            // The first ask this scan tried to bring: the one listed first that can still come, for the spot's card.
-            ComesToYou.Ask firstTried = null;
             foreach (var ask in CurrentAsks())
             {
                 if (!AskMayCome(ask)) continue;
@@ -440,7 +440,6 @@ namespace Gamesim.Episode
                     if (AskCardMayOpen) OpenAskCard(ask);
                     return;
                 }
-                if (firstTried == null) firstTried = ask;
                 // Answered from arrival: the walk has a budget of its own route, and the time to answer starts there.
                 if (npcMeetings.TryReserveNpcInvitation(ask.askerId, player, true, out var visit, out _, out var refusal))
                 {
@@ -464,12 +463,14 @@ namespace Gamesim.Episode
                     continue;
                 }
                 // The player's own spot fits no visitor: one count for the spot, charged to no ask. Once it has held for
-                // the card's time, the ask listed first that can still come - the first this scan tried, even one whose
-                // own asker is busy - comes as a card; no ask is made due by it.
+                // the card's time, the ask listed first that can still come and has a card - even one whose own asker is
+                // busy - comes as one; no ask is made due by it. A pitch has none (above), and does not hold back what
+                // waits behind it.
                 if (refusal == HouseNpcInvitationRefusal.PlayerSpot)
                 {
                     askSpotBlockedFor += AskScanSeconds;
-                    if (askSpotBlockedFor >= AskUnreachableSecondsBeforeCard && AskCardMayOpen) OpenAskCard(firstTried ?? ask);
+                    if (askSpotBlockedFor >= AskUnreachableSecondsBeforeCard && AskCardMayOpen)
+                        OpenAskCard(CurrentAsks().FirstOrDefault(waiting => AskMayCome(waiting) && AskComesAsACard(waiting)));
                 }
                 return;
             }
@@ -1189,8 +1190,9 @@ namespace Gamesim.Episode
         /// <summary>
         /// A reply card's page on the card host (slice 4a): the card's frame and its three answers, Think it over and who
         /// else wants a word. Once answered, the answer's own log line under <see cref="EpisodeHud.AskOutcomeName"/> - an
-        /// answer to a card plays no exchange - and never the offer's "no longer on the table"; once the card went before
-        /// any answer, <see cref="EpisodeHud.AskCardGoneLine"/>; either way, the panel's Close.
+        /// answer to a card plays no exchange - with what it brought under it, and never the offer's "no longer on the
+        /// table"; once the card went before any answer, <see cref="EpisodeHud.AskCardGoneLine"/>; either way, the panel's
+        /// Close.
         /// </summary>
         private void ReplyAskCard(EpisodeState state, ComesToYou.Ask ask)
         {
@@ -1199,7 +1201,7 @@ namespace Gamesim.Episode
             if (askCardOutcome != null || card == null || npc == null || !HoHPitches.Answerable(state, card.id))
             {
                 hud.EndPointerHold();
-                if (askCardOutcome != null) hud.AskOutcome(askCardOutcome);
+                if (askCardOutcome != null) hud.AskOutcome(askCardOutcome, askCardPayoff);
                 else hud.Paragraph(EpisodeHud.AskCardGoneLine);
                 AskCardWaysOut();
                 return;
@@ -1255,12 +1257,18 @@ namespace Gamesim.Episode
                 && (result.beatsFromSequence <= 0 || e.sequence < result.beatsFromSequence)
                 && (e.audienceIds.Count == 0 || e.audienceIds.Contains(state.playerId))
                 && !KnownBallots.TellsAnUnknownBallot(state, e)).ToList();
-            // A reply card's answer plays no exchange: the card keeps the answer's own log line instead (slice 4a).
+            // A reply card's answer plays no exchange: the card keeps the answer's own log line instead (slice 4a), and the
+            // lines the rules write after it for what the answer brought.
             if (ask.source == ComesToYou.Source.Card)
             {
                 if (command == null || command.kind != EpisodeCommandKind.ReplyToHouseguest || command.targetId != ask.recordId) return;
                 var reply = visible.LastOrDefault(e => e.kind == "reply");
-                if (reply != null) askCardOutcome = EventLine(state, reply);
+                if (reply != null)
+                {
+                    askCardOutcome = EventLine(state, reply);
+                    askCardPayoff = visible.Where(e => e.sequence > reply.sequence && ReplyCardPayoffs.IsPayoff(e.kind))
+                        .Select(e => EventLine(state, e)).ToList();
+                }
                 return;
             }
             var exchange = ConversationExchange.Create(before, state, command, visible);

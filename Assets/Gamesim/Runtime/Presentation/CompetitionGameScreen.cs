@@ -301,8 +301,9 @@ namespace Gamesim.Presentation
 
         // Esc / B once a ranked attempt is under way: the first press pauses and asks, the second
         // leaves. Leaving throws away the attempt in progress (the same board waits in the
-        // briefing), which one stray key should not do. A practice, or a board not yet started,
-        // leaves on the first press as it always has.
+        // briefing), or counts a quiz with an answer in it as it stands (MiniGameRun.LeavingCounts):
+        // one stray key should do neither. A practice, or a board not yet started, leaves on the
+        // first press as it always has.
         private bool leaveArmed;
 
         /// <summary>
@@ -340,8 +341,8 @@ namespace Gamesim.Presentation
             {
                 if (!Paused) TogglePause();
                 leaveArmed = true;
-                ShowOverlay(OverlayState.Paused, "Leave this ranked attempt? Press " + LegendKey(LegendAction.Leave)
-                    + " again, or choose " + BackToBriefingCaption + ". The same board will be waiting.");
+                ShowOverlay(OverlayState.Paused, "Leave your real attempt? Press " + LegendKey(LegendAction.Leave)
+                    + " again, or choose " + BackToBriefingCaption + ". " + CompetitionWords.LeavingDoes(run.LeavingCounts(practice: false)));
                 Select(cancel);
                 return;
             }

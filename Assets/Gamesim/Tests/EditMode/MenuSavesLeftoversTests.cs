@@ -173,6 +173,19 @@ namespace Gamesim.Tests.EditMode
             Assert.That(EpisodeSaveStore.IsHeld(null), Is.False, "nor one that opened.");
         }
 
+        /// <summary>The player is told to wait only where waiting is the answer.</summary>
+        [Test]
+        public void InUse_IsAnotherProgramsHold_NotADiskThatCannotReadTheFile()
+        {
+            Assert.That(EpisodeSaveStore.InUse(new IOException("Sharing violation", unchecked((int)0x80070020))), Is.True);
+            Assert.That(EpisodeSaveStore.InUse(new IOException("Lock violation", unchecked((int)0x80070021))), Is.True);
+            var unreadable = new IOException("Data error", unchecked((int)0x80070017));
+            Assert.That(EpisodeSaveStore.IsHeld(unreadable), Is.True, "The control: a plain IOException as well.");
+            Assert.That(EpisodeSaveStore.InUse(unreadable), Is.False, "A disk that cannot read the file,");
+            Assert.That(EpisodeSaveStore.InUse(new FileNotFoundException()), Is.False, "a missing file,");
+            Assert.That(EpisodeSaveStore.InUse(null), Is.False, "and a file that opened are not in use.");
+        }
+
         [Test]
         public void TheList_CardsAHeldSaveAsInUse_WithTryAgainAndNoDelete()
         {
@@ -180,7 +193,7 @@ namespace Gamesim.Tests.EditMode
             Assert.That(SavesWords.InUseTitle, Does.Contain("in use"));
             Assert.That(SavesWords.InUseLine, Does.Contain("Try again"));
             string shelf = Code(Read("Persistence/SeasonShelf.cs"));
-            Assert.That(shelf, Does.Match(@"InUse\s*=\s*EpisodeSaveStore\.IsHeld\("), "The list marks a held save in use.");
+            Assert.That(shelf, Does.Match(@"InUse\s*=\s*EpisodeSaveStore\.InUse\("), "The list marks a save another program holds in use, and no other.");
             string saves = Code(Read("Episode/EpisodeDirector.SettingsSaves.cs"));
             string card = Body(saves, "private void SeasonCardFor(");
             var phone = Code(Read("Episode/EpisodeDirector.PhoneSaves.cs"));

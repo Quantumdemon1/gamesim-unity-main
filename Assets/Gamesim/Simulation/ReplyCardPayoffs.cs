@@ -11,6 +11,12 @@ namespace Gamesim.Simulation
     {
         public static bool On(EpisodeState s) => EpisodeEngine.EconomyRulesOn(s);
 
+        /// <summary>
+        /// Whether a log line is something an answer to a card brought, written after the answer's own: an opinion said back,
+        /// what became of the deal it proposed, or the price they came back with after a no (<see cref="Negotiation"/>).
+        /// </summary>
+        public static bool IsPayoff(string kind) => kind == "information" || kind == "reply-payoff" || kind == "deal" || kind == Negotiation.CounterEventKind;
+
         public static string Description(EpisodeState s, ReplyCardState card, ReplyCards.Reply reply)
         {
             if (reply == null) return null;

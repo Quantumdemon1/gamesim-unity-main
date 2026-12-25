@@ -349,7 +349,8 @@ namespace Gamesim.Episode
                 {
                     yield return ClickSeasonButton(EpisodeDirector.FinalCaseCaption);
                     yield return ClickSeasonButton(FinalArgument.Label(FinalArgument.Themes[0]));
-                    foreach (var moment in FinalArgument.Moments(state).Take(FinalArgument.Required(state)).ToList())
+                    // The narrative's own come first, and the first page has room for the choice.
+                    foreach (var moment in FinalArgument.InOrderFor(FinalArgument.Moments(state), FinalArgument.Themes[0]).Take(FinalArgument.Required(state)).ToList())
                         yield return ClickSeasonButton(moment.text);
                     yield return CaptureSeason("final-case",graphical);
                     yield return ClickSeasonButton(EpisodeDirector.LockArgumentCaption);

@@ -385,6 +385,14 @@ namespace Gamesim.Simulation
             var fact = Knowledge.Of(s, FactKinds.Couple, StoryConsumers.CoupleRef(s, s.playerId, partnerId));
             if (fact == null || fact.visibility == FactVisibility.Public) return false;
             Knowledge.Create(s, FactKinds.Couple, s.playerId, partnerId, FactVisibility.Public, null);
+            QueueReactions(s, partnerId);
+            return true;
+        }
+
+        /// <summary>The house's reaction to the player's couple going public (U8), by itself or, from level 4, in the kitchen: the two most sociable third housemates each have a word about it.</summary>
+        private static void QueueReactions(EpisodeState s, string partnerId)
+        {
+            if (partnerId == null || !TalkRomance.On(s)) return;
             foreach (var third in s.Active.Where(x => !x.isPlayer && x.id != partnerId)
                          .OrderByDescending(x => Personality.Of(x).Sociable).ThenBy(x => x.id, StringComparer.Ordinal).Take(2).ToList())
             {
@@ -397,7 +405,6 @@ namespace Gamesim.Simulation
                 }
                 AddFlag(contact, TalkRules.CoupleTalk);
             }
-            return true;
         }
 
         private static void AddFlag(ContactState contact, string flag)

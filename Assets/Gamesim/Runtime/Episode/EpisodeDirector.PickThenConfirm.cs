@@ -40,6 +40,7 @@ namespace Gamesim.Episode
             public bool FinalCaseOpen, FinalCaseEarly;
             public string ChosenTheme;
             public List<string> ChosenMoments;
+            public int MomentPage;
         }
 
         /// <summary>The places the notebook's way back names, "Back to the veto meeting".</summary>
@@ -153,7 +154,7 @@ namespace Gamesim.Episode
                 NominationBackdoorView = nominationBackdoorView, NominationPitchesDismissed = nominationPitchesDismissed,
                 NominationViewWeek = nominationViewWeek, PitchNavigationView = pitchNavigationView,
                 FinalCaseOpen = finalCaseOpen, FinalCaseEarly = finalCaseEarly, ChosenTheme = chosenTheme,
-                ChosenMoments = new List<string>(chosenMoments),
+                ChosenMoments = new List<string>(chosenMoments), MomentPage = finalCaseMomentPage,
             };
         }
 
@@ -185,6 +186,7 @@ namespace Gamesim.Episode
             finalCaseOpen = peek.FinalCaseOpen; finalCaseEarly = peek.FinalCaseEarly; chosenTheme = peek.ChosenTheme;
             chosenMoments.Clear();
             if (peek.ChosenMoments != null) chosenMoments.AddRange(peek.ChosenMoments);
+            finalCaseMomentPage = peek.MomentPage;
             if (player != null) player.SetInputEnabled(false);
             if (cameraRig != null) cameraRig.ControlsEnabled = false;
             Render();

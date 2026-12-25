@@ -5,6 +5,7 @@ using Gamesim.Presentation;
 using Gamesim.Simulation;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -1514,6 +1515,15 @@ namespace Gamesim.Tests.PlayMode
             yield return null;
             Assert.That(creator.Draft.Name, Is.EqualTo("Keep Me"), "One press asks; it does not throw the draft away.");
             Assert.That(creator.AsksToReplace, Is.True);
+            // The question is all the keyboard can reach: nothing of the form behind it.
+            yield return AssertKeyboardRing("the replace card", CharacterCreator.ReplaceCardName);
+            // A click beside the question clears the selection, and the HUD puts the keyboard back.
+            EventSystem.current.SetSelectedGameObject(null);
+            yield return null;
+            yield return null;
+            Assert.That(EventSystem.current.currentSelectedGameObject, Is.Not.Null);
+            Assert.That(EventSystem.current.currentSelectedGameObject.name, Is.EqualTo(CreatorSteps.KeepCaption),
+                "On the safe answer, never on the one that throws the draft away.");
             CastButtons(CreatorSteps.ReplaceCaption).Single().onClick.Invoke();
             yield return null;
             Assert.That(creator.Draft.Name, Is.Empty, "Replacing starts a blank houseguest.");

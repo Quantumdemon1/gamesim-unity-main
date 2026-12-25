@@ -1101,7 +1101,8 @@ namespace Gamesim.Presentation
                 SectionHeading(column, SecretsHeading, secrets.Count, scale, font);
                 if (secrets.Count == 0) Note(column, "Nothing yet.", scale, font);
                 foreach (var secret in secrets.Take(ListLimit))
-                    TextRow(column, secret.isPrivate ? "eye" : "journal", UiTheme.Strategic, secret.text, scale, font);
+                    TextRow(column, secret.isPrivate ? "eye" : "journal", UiTheme.Strategic,
+                        NarrativeDisplay.Render(state, MemoryWords.Said(state, secret)), scale, font);
                 HunchRows(column, state, null, scale, font);
             }
             else
@@ -1158,7 +1159,7 @@ namespace Gamesim.Presentation
                 foreach (var entry in history.Take(ListLimit))
                     TextRow(column, entry.impactScore >= 0 ? "heart" : "target",
                         entry.impactScore >= 0 ? UiTheme.Allied : UiTheme.Conflict,
-                        Localisation.Text("Week") + " " + entry.week + " · " + entry.description, scale, font);
+                        Localisation.Text("Week") + " " + entry.week + " · " + NarrativeDisplay.Render(state, entry.description), scale, font);
             }
         }
 

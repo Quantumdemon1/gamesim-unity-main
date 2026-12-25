@@ -162,6 +162,54 @@ namespace Gamesim.Tests.EditMode
             TestContext.WriteLine("Forty actual reply/proposal comparisons: " + accepted + " agreements, " + refused + " refusals. NPC consent is not guaranteed.");
         }
 
+        /// <summary>
+        /// What an answer brings is logged for the player after the answer's own line, in a kind the card's page shows
+        /// under it: the opinion said back, or what became of the pact. The other answers bring nothing of the sort.
+        /// </summary>
+        [TestCaseSource(nameof(Answers))]
+        public void WhatAnAnswerBringsFollowsItsOwnLineForTheCardToShow(string kind, string key)
+        {
+            bool pact = kind == ReplyCards.Confrontation && key == "escalate", opinion = !pact && key == InformationKey(kind);
+            for (uint seed = 1; seed <= 20; seed++)
+            {
+                var s = House(kind, seed: seed); var after = Answer(s, key);
+                var reply = after.events.Single(e => e.kind == "reply");
+                var brought = after.events.Where(e => e.sequence > reply.sequence && ReplyCardPayoffs.IsPayoff(e.kind)).ToArray();
+                if (opinion) Assert.That(brought.Select(e => e.kind), Is.EqualTo(new[] { "information" }));
+                else if (pact) Assert.That(brought, Is.Not.Empty, "Struck or turned down, the player is told.");
+                else Assert.That(brought, Is.Empty);
+                foreach (var line in brought) Assert.That(line.audienceIds, Does.Contain(s.playerId));
+                Assert.That(after.events.Where(e => e.sequence < reply.sequence && ReplyCardPayoffs.IsPayoff(e.kind) && s.events.All(old => old.sequence != e.sequence)),
+                    Is.Empty, "Nothing an answer brings comes before it.");
+            }
+        }
+
+        /// <summary>
+        /// With six or fewer in the house a pact turned down can come back with a price on it (<see cref="Negotiation"/>),
+        /// said after the no. The card shows that line too: without it the player reads a plain no.
+        /// </summary>
+        [Test]
+        public void APriceTheyComeBackWithIsPartOfWhatPushingBackBrings()
+        {
+            int countered = 0;
+            for (int season = 0; season < 30; season++)
+            {
+                // The counter's coin is keyed to where the log stands, so each house has its own.
+                var s = House(ReplyCards.Confrontation, 6, (uint)(100 + season)); s.nextSequence += season;
+                Score(s, s.replyCards[0].fromId, s.playerId, 40);
+                var after = Answer(s, "escalate");
+                var reply = after.events.Single(e => e.kind == "reply");
+                var brought = after.events.Where(e => e.sequence > reply.sequence && ReplyCardPayoffs.IsPayoff(e.kind)).ToArray();
+                var counter = after.events.SingleOrDefault(e => e.sequence > reply.sequence && e.kind == Negotiation.CounterEventKind);
+                if (counter == null) continue;
+                countered++;
+                Assert.That(after.deals, Is.Empty, "The control: they turned it down,");
+                Assert.That(brought.Select(e => e.kind), Is.EqualTo(new[] { "deal", Negotiation.CounterEventKind }), "and both lines are the card's to show.");
+                Assert.That(Negotiation.OpenCounter(after, s.replyCards[0].fromId), Is.Not.Null, "The offer behind the line stands.");
+            }
+            Assert.That(countered, Is.GreaterThan(0), "The control: some come back with a price.");
+        }
+
         [TestCase("full")] [TestCase("already")] [TestCase("not-this-week")]
         public void AnUnavailableSafetyProposalDoesNotBlockTheReplyOrInventAPayoff(string boundary)
         {

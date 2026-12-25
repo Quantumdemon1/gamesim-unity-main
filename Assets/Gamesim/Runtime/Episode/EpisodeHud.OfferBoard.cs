@@ -726,14 +726,7 @@ namespace Gamesim.Episode
                     largestTurned = true;
                     redraw?.Invoke();
                 });
-            if (largestTurned)
-            {
-                largestTurned = false;
-                preferredSelection = preferredSelection == NextOfferCaption && page < pages - 1 ? NextOfferCaption
-                    : preferredSelection == PreviousOfferCaption && page > 0 ? PreviousOfferCaption
-                    : page < pages - 1 ? NextOfferCaption : PreviousOfferCaption;
-                restoreSelection = true;
-            }
+            KeepOnThePager(PreviousOfferCaption, NextOfferCaption, page, pages);
             return height;
         }
 

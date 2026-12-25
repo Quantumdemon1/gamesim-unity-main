@@ -248,6 +248,14 @@ namespace Gamesim.Tests.EditMode
             Assert.That(NewEvents(before, after).Single(item => item.kind == "deal").text, Does.Contain("“" + exchange.NpcLine + "”"));
             foreach (var edge in after.relationships) edge.score = 100;
             Assert.That(Exchange(before, after, command).NpcLine, Is.EqualTo(exchange.NpcLine));
+
+            // The player's question, whatever the deal's title starts with.
+            Assert.That(exchange.PlayerLine, Is.EqualTo("Would you agree to a safety pact?"));
+            foreach (var (kind, asked) in new[] { (DealKind.InformationSharing, "an information-sharing deal"), (DealKind.AllianceInvite, "an alliance invitation") })
+            {
+                var proposal = Command(before, EpisodeCommandKind.ProposeDeal, text: kind);
+                Assert.That(Exchange(before, Accepted(before, proposal), proposal).PlayerLine, Is.EqualTo("Would you agree to " + asked + "?"));
+            }
         }
 
         [TestCase("accept")] [TestCase("decline")]
